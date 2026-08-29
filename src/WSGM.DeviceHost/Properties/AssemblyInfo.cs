@@ -1,3 +1,3 @@
 using System.Runtime.CompilerServices;
 
-[assembly: InternalsVisibleTo("WSGM.DeviceHost.Tests")]
+[assembly: InternalsVisibleTo("WSGM.Device.Tests")]
