@@ -3,6 +3,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.LiveBackdrop;
 using Avalonia.Media;
+using Avalonia.Platform;
+using Avalonia.Threading;
 using WSGM.Core;
 using WSGM.Interop;
 
@@ -48,7 +50,7 @@ internal sealed class OverlayPlacement
     /// <param name="rootScale">The transform that lays the content out at the content scale.</param>
     /// <param name="glassCanvas">The canvas painted glass while the backdrop is live and opaque otherwise.</param>
     /// <param name="tray">The tray strip whose width is budgeted against the window.</param>
-    /// <param name="uiScale">The desktop-DPI scale factor for WSGM UI (1.5 for a 150% desktop).</param>
+    /// <param name="uiScale">The fallback content scale for a locally docked or preview surface.</param>
     /// <param name="preferredScreenPoint">
     ///     A physical point in the foreground window that summoned the sheet, used only if the primary
     ///     display cannot be identified.
@@ -134,7 +136,7 @@ internal sealed class OverlayPlacement
     /// <summary>Lays a surface's content out at <paramref name="factor" /> times its DIP size.</summary>
     /// <param name="rootScale">The surface's root transform.</param>
     /// <param name="factor">The content scale from <see cref="ComputeContentScale" />.</param>
-    internal static void ScaleContent(LayoutTransformControl rootScale, double factor)
+    private static void ScaleContent(LayoutTransformControl rootScale, double factor)
     {
         rootScale.LayoutTransform = new ScaleTransform(factor, factor);
     }
@@ -145,12 +147,12 @@ internal sealed class OverlayPlacement
     /// </summary>
     /// <param name="window">The surface window, moved and sized to the display.</param>
     /// <param name="rootScale">The surface's root transform.</param>
-    /// <param name="uiScale">The desktop-DPI scale factor for WSGM UI (1.5 for a 150% desktop).</param>
+    /// <param name="uiScale">Resolves the preferred scale for the selected GDI display source.</param>
     /// <param name="preferredScreenPoint">Fallback physical point when the primary display cannot be identified.</param>
     /// <param name="surfaceName">The surface's name in the log.</param>
     /// <returns>The covered display, or null when there is none.</returns>
-    internal static DisplayCover? Cover(Window window, LayoutTransformControl rootScale, double uiScale,
-        PixelPoint? preferredScreenPoint, string surfaceName)
+    internal static DisplayCover? Cover(Window window, LayoutTransformControl rootScale,
+        Func<string?, double> uiScale, PixelPoint? preferredScreenPoint, string surfaceName)
     {
         var screens = window.Screens;
         var screen = screens.Primary ?? (preferredScreenPoint is { } point
@@ -173,24 +175,87 @@ internal sealed class OverlayPlacement
         // display is sized using the primary display's scale. Do not use
         // screen.Scaling: Avalonia's screen cache can retain the pre-game-mode DPI
         // when no window existed to receive the display transition.
-        window.Position = new PixelPoint(bounds.X, bounds.Y);
+        var origin = new PixelPoint(bounds.X, bounds.Y);
+        var moved = window.Position != origin;
+        if (moved)
+        {
+            window.Position = origin;
+        }
+
         var scaling = StatusPanel.CurrentWindowScale(window);
         // Render at the desktop's DPI: game mode forces displays to 100%, which
         // otherwise shrinks a DIP-sized surface to millimeters on dense handheld
         // screens (device-reported). The content lays out in desktop-DIP space (the
         // factor divides the available size), the window takes the scaled-up
         // physical footprint.
-        var factor = ComputeContentScale(uiScale, scaling, bounds.Width, bounds.Height);
-        var applied = Math.Abs(factor - 1.0) >= 0.01;
-        if (applied)
+        var sourceName = DisplaySourceName(screen);
+        var factor = ComputeContentScale(uiScale(sourceName), scaling, bounds.Width, bounds.Height);
+        if (ApplyDisplaySize(window, rootScale, bounds, scaling, factor) || moved)
         {
-            Log.Info($"{surfaceName} UI scale {factor:0.##}x (desktop DPI over current {scaling:0.##}).");
+            Log.Info(
+                $"{surfaceName} display {sourceName ?? "unknown"}, {bounds}, DPI {scaling:0.##}x, content scale {factor:0.##}x.");
+        }
+
+        return new DisplayCover(bounds, factor);
+    }
+
+    /// <summary>Applies the physical viewport and replaces the content transform when the scale changes.</summary>
+    internal static bool ApplyDisplaySize(Window window, LayoutTransformControl rootScale, PixelRect bounds,
+        double scaling, double factor)
+    {
+        var previousFactor = (rootScale.LayoutTransform as ScaleTransform)?.ScaleX ?? 1.0;
+        if (factor != previousFactor)
+        {
             ScaleContent(rootScale, factor);
         }
 
-        window.Width = bounds.Width / scaling;
-        window.Height = bounds.Height / scaling;
-        return new DisplayCover(bounds, scaling, applied ? factor : 1.0);
+        var width = bounds.Width / scaling;
+        var height = bounds.Height / scaling;
+        if (window.Width == width && window.Height == height)
+        {
+            return factor != previousFactor;
+        }
+
+        window.Width = width;
+        window.Height = height;
+        return true;
+    }
+
+    /// <summary>Coalesces screen topology and per-HWND DPI notifications after the native update.</summary>
+    internal static void TrackDisplay(Window window, Action refresh)
+    {
+        var screens = window.Screens;
+        var queued = false;
+        var closed = false;
+        screens.Changed += OnDisplayChanged;
+        window.ScalingChanged += OnDisplayChanged;
+        window.Closed += OnClosed;
+
+        void OnDisplayChanged(object? sender, EventArgs e)
+        {
+            if (queued || closed)
+            {
+                return;
+            }
+
+            queued = true;
+            Dispatcher.UIThread.Post(() =>
+            {
+                queued = false;
+                if (!closed)
+                {
+                    refresh();
+                }
+            }, DispatcherPriority.Background);
+        }
+
+        void OnClosed(object? sender, EventArgs e)
+        {
+            closed = true;
+            screens.Changed -= OnDisplayChanged;
+            window.ScalingChanged -= OnDisplayChanged;
+            window.Closed -= OnClosed;
+        }
     }
 
     /// <summary>
@@ -198,10 +263,14 @@ internal sealed class OverlayPlacement
     ///     the window has no screen or Windows does not describe it.
     /// </summary>
     /// <returns>The Win32 display-source name for the window monitor, or null when the handle or monitor cannot be resolved.</returns>
-    internal unsafe string? DisplaySourceName()
+    internal string? DisplaySourceName()
     {
-        if (_window.Screens.ScreenFromWindow(_window)?.TryGetPlatformHandle()?.Handle is not { } monitor
-            || monitor == 0)
+        return DisplaySourceName(_window.Screens.ScreenFromWindow(_window));
+    }
+
+    private static unsafe string? DisplaySourceName(Screen? screen)
+    {
+        if (screen?.TryGetPlatformHandle()?.Handle is not { } monitor || monitor == 0)
         {
             return null;
         }
@@ -211,22 +280,33 @@ internal sealed class OverlayPlacement
     }
 
     /// <summary>
-    ///     Covers the summoning window's display and slides the live glass sheet into place.
+    ///     Covers the selected display, slides the sheet into place and follows display changes while open.
     /// </summary>
-    internal void Dock()
+    /// <param name="uiScale">Resolves the preferred scale when the display is selected or changes.</param>
+    internal void Dock(Func<string?, double>? uiScale = null)
     {
-        if (Cover(_window, _rootScale, _uiScale, _preferredScreenPoint, "Quick access") is not { } cover)
+        uiScale ??= _ => _uiScale;
+        TrackDisplay(_window, () => CoverDisplay(uiScale, animate: false));
+        CoverDisplay(uiScale, animate: true);
+    }
+
+    private void CoverDisplay(Func<string?, double> uiScale, bool animate)
+    {
+        if (Cover(_window, _rootScale, uiScale, _preferredScreenPoint, "Quick access") is not { } cover)
         {
             return;
         }
 
+        _slide.Stop();
         ContentScale = cover.ContentScale;
         _tray.MaxWidth = ComputeTrayMaxWidth(_window.Width, ContentScale);
-        var bounds = cover.Bounds;
-        var heightPx = (int)Math.Ceiling(_window.Height * cover.RenderScale);
-        _slideEnd = new PixelPoint(bounds.X, bounds.Y);
-        _slideStart = new PixelPoint(bounds.X, bounds.Y - heightPx);
-        _slide.Start();
+        if (animate)
+        {
+            var bounds = cover.Bounds;
+            _slideEnd = new PixelPoint(bounds.X, bounds.Y);
+            _slideStart = new PixelPoint(bounds.X, bounds.Y - bounds.Height);
+            _slide.Start();
+        }
     }
 
     /// <summary>Updates the attached backdrop without recreating the Overlay window.</summary>
@@ -288,7 +368,6 @@ internal sealed class OverlayPlacement
 
     /// <summary>The display a surface window covers.</summary>
     /// <param name="Bounds">The display's physical bounds.</param>
-    /// <param name="RenderScale">The window's render scaling on that display.</param>
-    /// <param name="ContentScale">The content scale applied, 1.0 when none was.</param>
-    internal readonly record struct DisplayCover(PixelRect Bounds, double RenderScale, double ContentScale);
+    /// <param name="ContentScale">The content scale applied.</param>
+    internal readonly record struct DisplayCover(PixelRect Bounds, double ContentScale);
 }
