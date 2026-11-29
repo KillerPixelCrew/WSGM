@@ -249,7 +249,7 @@ internal sealed class DeviceCoordinator : IAsyncDisposable
     /// <summary>The stable key device values are stored under, or null before the machine is identified.</summary>
     internal string? DeviceIdentityKey => _identity is null || DeviceDefinition is null
         ? null
-        : $"{DeviceDefinition.FamilyId}:{DeviceMachineIdentity.StableKey(_identity)}";
+        : DeviceProfileIdentity.Key(DeviceDefinition, _identity);
 
     /// <summary>The profile owner every per-game value is read from and written to.</summary>
     internal ProfileService Profiles { get; }
@@ -1277,9 +1277,16 @@ internal sealed class DeviceCoordinator : IAsyncDisposable
         SetState(DeviceCycleState.Activating);
         try
         {
+            var identity = _identity!;
+            if (DeviceProfileIdentity.UsesFirmwareIndependentKey(definition))
+            {
+                await Profiles.EditAllAsync(profiles => DeviceProfileIdentity.Migrate(profiles, definition, identity),
+                    "moved saved Atlas 8 settings to a firmware-independent key", cancellationToken).ConfigureAwait(false);
+            }
+
             client = await _loadRuntime(
                 definition,
-                _identity!,
+                identity,
                 cancellationToken,
                 Path.Combine(_store.Context.Root, "DeviceState")).ConfigureAwait(false);
         }
