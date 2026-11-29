@@ -9969,13 +9969,22 @@
     // replaced in place: refusing that is the teardown trap. Revealing the row also needs the native
     // backend, or the result is a slider that moves and changes nothing.
     const find = (runtime) => {
-      let storeClass;
-      try {
-        storeClass = runtime.exported(DisplayStoreTokens, isDisplayStoreClass);
-      } catch (error) {
-        return gateIncompatible(`the display store was not a unique match: ${String(error)}`);
+      let store;
+      if (runtime.format === "esm") {
+        // Steam's ESM client publishes the existing Quick Settings singleton under this name.
+        store = window.SystemStoragStore;
+        if (!store) return gateNotReady("Steam's Quick Settings store is not published yet");
+        if (!("m_flDisplayBrightness" in store)) {
+          return gateIncompatible("Steam's Quick Settings store has no brightness observable");
+        }
+      } else {
+        try {
+          const storeClass = runtime.exported(DisplayStoreTokens, isDisplayStoreClass);
+          store = storeClass.Get() ?? null;
+        } catch (error) {
+          return gateIncompatible(`the display store was not a unique match: ${String(error)}`);
+        }
       }
-      const store = storeClass.Get() ?? null;
       const message = store?.m_msgSettings ?? null;
       const display = window.SteamClient?.System?.Display;
       const facts = {
@@ -14659,25 +14668,30 @@
     const find = (runtime) => {
       const system = window.SteamClient?.System;
       if (!system) return gateNotReady("SteamClient.System unavailable");
-      const perfStore = runtime.count(PerfStoreTokens);
+      const esm = runtime.format === "esm";
+      const published = store();
+      const perfStore = esm ? Number(!!published) : runtime.count(PerfStoreTokens);
       const namespace = system.Perf;
       const perfNamespaceAbsent =
         !namespace || claimed(namespace, { marker: ownedMarker, original: ownedMarker });
       const facts = { perfStore, perfNamespaceAbsent, storeSingletonReachable: false };
+      if (esm && !published) return gateNotReady("SystemPerfStore is not published yet", facts);
       if (perfStore !== 1)
         return gateIncompatible("the performance store module was not a unique match", facts);
       if (!perfNamespaceAbsent)
         return gateIncompatible("a native performance backend is present", facts);
-      let holder;
-      try {
-        holder = runtime.exported(PerfStoreTokens, isPerfStoreClass);
-      } catch (error) {
-        return gateIncompatible(
-          `the performance store class was not a unique match: ${String(error)}`,
-          facts,
-        );
+      let singleton = published;
+      if (!esm) {
+        try {
+          const holder = runtime.exported(PerfStoreTokens, isPerfStoreClass);
+          singleton = holder.Get();
+        } catch (error) {
+          return gateIncompatible(
+            `the performance store class was not a unique match: ${String(error)}`,
+            facts,
+          );
+        }
       }
-      const singleton = holder.Get();
       if (!singleton) return gateNotReady("the performance store is not constructed yet", facts);
       if (!("m_msgState" in singleton)) {
         return gateIncompatible("the performance store has no m_msgState", facts);
