@@ -14,7 +14,9 @@ public sealed class ControllerDependencyAdapterTests
             [
                 ManagedControllerTarget.SteamDeckComposite,
                 ManagedControllerTarget.Xbox360,
-                ManagedControllerTarget.DualShock4
+                ManagedControllerTarget.DualShock4,
+                ManagedControllerTarget.DualSense,
+                ManagedControllerTarget.DualSenseEdge
             ],
             ViiperControllerBackend.SupportedTargets);
     }
@@ -49,6 +51,51 @@ public sealed class ControllerDependencyAdapterTests
         Assert.Null(ViiperControllerBackend.DecodeFeedback(
             ManagedControllerTarget.DualShock4,
             report));
+    }
+
+    [Theory]
+    [InlineData(ManagedControllerTarget.DualSense)]
+    [InlineData(ManagedControllerTarget.DualSenseEdge)]
+    public void DualSenseFeedbackRequiresACompleteOutputState(ManagedControllerTarget target)
+    {
+        Assert.Null(ViiperControllerBackend.DecodeFeedback(target, [32, 96, 0, 0, 0, 4]));
+        Assert.Null(ViiperControllerBackend.DecodeFeedback(target, new byte[30]));
+    }
+
+    [Theory]
+    [InlineData(ManagedControllerTarget.DualSense, 0x03, 0, 0, 32, 96, 96 / 255f, 32 / 255f)]
+    [InlineData(ManagedControllerTarget.DualSenseEdge, 0x02, 0, 0x04, 96, 32, 32 / 255f, 96 / 255f)]
+    [InlineData(ManagedControllerTarget.DualSense, 0x01, 0x04, 0, 0, 0, 0f, 0f)]
+    [InlineData(ManagedControllerTarget.DualSenseEdge, 0, 0, 0, 0, 0, 0f, 0f)]
+    public void DualSenseFeedbackForwardsLegacyAndImprovedRumbleAndStops(
+        ManagedControllerTarget target, byte flags1, byte flags2, byte flags3, byte small, byte large,
+        float expectedLow, float expectedHigh)
+    {
+        var report = new byte[31];
+        report[0] = flags1;
+        report[1] = flags2;
+        report[2] = flags3;
+        report[3] = small;
+        report[4] = large;
+
+        var feedback = Assert.IsType<DecodedHapticFeedback>(ViiperControllerBackend.DecodeFeedback(target, report));
+
+        Assert.Equal(expectedLow, feedback.LowFrequency, 5);
+        Assert.Equal(expectedHigh, feedback.HighFrequency, 5);
+        Assert.Null(feedback.StopAfter);
+    }
+
+    [Theory]
+    [InlineData(ManagedControllerTarget.DualSense, 0, 0x04)]
+    [InlineData(ManagedControllerTarget.DualSenseEdge, 0x04, 0)]
+    public void DualSenseLEDAndAdaptiveTriggerWritesLeaveMotorStateAlone(
+        ManagedControllerTarget target, byte flags1, byte flags2)
+    {
+        var report = new byte[31];
+        report[0] = flags1;
+        report[1] = flags2;
+
+        Assert.Null(ViiperControllerBackend.DecodeFeedback(target, report));
     }
 
     [Fact]

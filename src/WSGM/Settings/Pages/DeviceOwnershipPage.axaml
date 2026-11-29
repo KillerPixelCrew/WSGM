@@ -81,6 +81,8 @@
             <ComboBoxItem Content="Steam Deck Composite" />
             <ComboBoxItem Content="Xbox 360" />
             <ComboBoxItem Content="DualShock 4" />
+            <ComboBoxItem Content="DualSense" />
+            <ComboBoxItem Content="DualSense Edge" />
           </ComboBox>
         </Grid>
       </Border>

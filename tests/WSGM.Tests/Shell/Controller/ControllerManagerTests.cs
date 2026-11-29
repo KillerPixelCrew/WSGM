@@ -83,7 +83,7 @@ public sealed class ControllerManagerTests
     }
 
     [Fact]
-    public async Task MotionIsWantedOnlyWhileADeckConsumerAsksOrADualShockTargetIsActive()
+    public async Task MotionIsWantedWhileADeckConsumerAsks()
     {
         Harness harness = new();
         await using var manager = harness.Manager;
@@ -99,6 +99,23 @@ public sealed class ControllerManagerTests
         Assert.False(manager.MotionWanted);
 
         Assert.Equal([true, false], changes);
+    }
+
+    [Theory]
+    [InlineData(ManagedControllerTarget.DualShock4)]
+    [InlineData(ManagedControllerTarget.DualSense)]
+    [InlineData(ManagedControllerTarget.DualSenseEdge)]
+    public async Task ActivePlayStationTargetsWantMotionWithoutAConsumerRequest(ManagedControllerTarget target)
+    {
+        Harness harness = new();
+        await using var manager = harness.Manager;
+
+        await manager.StartAsync(Enabled(target), [Device()], null, null, CancellationToken.None);
+
+        Assert.Equal(target, manager.Snapshot().Target);
+        Assert.True(manager.MotionWanted);
+        harness.Backend.RequestMotion(false);
+        Assert.True(manager.MotionWanted);
     }
 
     [Fact]

@@ -93,7 +93,7 @@ internal sealed class ControllerManager : IAsyncDisposable
 
     /// <summary>Whether anything reads motion from the current target.</summary>
     /// <remarks>
-    ///     A Steam Deck target says so through its consumers' IMU request and SDL's watchdog. A DualShock 4
+    ///     A Steam Deck target says so through its consumers' IMU request and SDL's watchdog. A PlayStation target
     ///     has no such signal, so its readers always get motion. An Xbox target carries none.
     /// </remarks>
     internal bool MotionWanted => Volatile.Read(ref _motionWanted) != 0;
@@ -918,7 +918,8 @@ internal sealed class ControllerManager : IAsyncDisposable
         var status = Volatile.Read(ref _status);
         var wanted = !_disposed && status.State is ControllerManagementState.Active && status.Target switch
         {
-            ManagedControllerTarget.DualShock4 => true,
+            ManagedControllerTarget.DualShock4 or ManagedControllerTarget.DualSense
+                or ManagedControllerTarget.DualSenseEdge => true,
             ManagedControllerTarget.SteamDeckComposite => Volatile.Read(ref _backendMotion) != 0,
             _ => false
         };
