@@ -71,6 +71,28 @@ test("an empty beta file is stable, and a missing manifest leaves the version un
   assert.equal(readClientIdentity(path).version, null);
 });
 
+test("Vite discovery visits linked hashed scripts and ignores leftover Webpack files", () => {
+  const path = client(join(scratch, "esm"), { beta: "publicbeta\n", version: "1795567705" });
+  const ui = join(path, "steamui");
+  write(
+    join(ui, "index.html"),
+    '<script type="module" src="/library.js?contenthash=entry123"></script>',
+  );
+  write(
+    join(ui, "library.js"),
+    'import "./chunk~a.js?contenthash=first"; throw new Error("must not execute");',
+  );
+  write(join(ui, "chunk~a.js"), 'import("./chunk~b.js?contenthash=second");');
+  write(join(ui, "chunk~b.js"), 'export const token = "test";');
+
+  const result = readClient(path);
+  assert.equal(result.format, "esm");
+  assert.equal(result.identity.version, "1795567705");
+  assert.deepEqual(result.entries, [["library.js", "entry123"]]);
+  assert.deepEqual([...result.chunks.keys()], ["library.js", "chunk~a.js", "chunk~b.js"]);
+  assert.equal(result.modules, undefined);
+});
+
 test("an extracted package snapshot resolves to its one version and records its identity", () => {
   const snapshot = join(scratch, "extracted", "stable");
   const version = join(snapshot, "active-source", "1788652215");

@@ -3224,9 +3224,9 @@
   };
   // @fragment module-resolver.ts
   /**
-   * Captures Steam's webpack runtime and exposes unique source-fingerprint resolution.
+   * Exposes unique source-fingerprint resolution when Steam supplies Webpack factories.
    * @param scope Diagnostic chunk-label suffix for this resolver capture.
-   * @returns A checked module reader with count/findUnique/resolve/exported helpers.
+   * @returns The client format and checked lookup helpers. ESM only supports format detection.
    * @throws When the runtime is absent, a fingerprint is invalid or a requested match/load fails.
    */
   function createSteamUiModuleResolver(scope) {
@@ -3249,6 +3249,28 @@
     if (!started) throw new Error("Steam modules unavailable: Steam is still starting");
     let runtime;
     const chunks = window.webpackChunksteamui;
+    if (
+      !chunks &&
+      typeof document !== "undefined" &&
+      Array.from(document.scripts ?? []).some(
+        (script) =>
+          script.type === "module" && /\/library\.js\?contenthash=[\w-]+$/u.test(script.src),
+      )
+    ) {
+      // The initialized ESM document can host the bridge and gates using Steam's public objects.
+      // A gate that asks for a factory must refuse; a chunk URL is not a Webpack module id.
+      const unsupported = () => {
+        throw new Error("This Steam ESM client does not expose Webpack module factories.");
+      };
+      return Object.assign(unsupported, {
+        format: "esm",
+        count: unsupported,
+        findUnique: unsupported,
+        resolve: unsupported,
+        exported: unsupported,
+        storageProvider: unsupported,
+      });
+    }
     const capture = [
       [`steam_ui_${scope}_${Date.now()}`],
       {},
@@ -3405,7 +3427,7 @@
         accessor: fits.size === 1 ? [...fits][0] : null,
       };
     };
-    return requirePresent;
+    return Object.assign(requirePresent, { format: "webpack" });
   }
   // @steam-ui-module-resolver-end
   // @fragment overlay-browser.ts
