@@ -367,8 +367,8 @@ public sealed class DeviceCoordinatorTests
     [Fact]
     public async Task AWakeStartRefusedByALateRetirementStartsOnceTheOldRuntimeRetires()
     {
-        // The Atlas 7 wake of 24 Nov: the failed resume's stop outlived its budget, so the fresh start
-        // was refused while the old runtime retired, and nothing started the cycle again.
+        // A failed resume's stop outlives its budget, so the wake's fresh start is refused while the
+        // old runtime retires. The cycle must start once that retirement ends.
         await using Harness harness = new(stopBudget: TimeSpan.FromMilliseconds(200));
         await harness.Coordinator.InitializeAsync();
         await harness.Coordinator.SuspendAsync();
