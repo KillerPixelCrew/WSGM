@@ -29,8 +29,15 @@ internal static class SteamUiAssetCatalog
         using var buffer = new MemoryStream();
         stream.CopyTo(buffer);
         var bytes = buffer.ToArray();
+        using var bindingStream = Assembly.GetExecutingAssembly()
+            .GetManifestResourceStream("WSGM.Core.SteamUiAssets.SteamEsmBindings.json")
+            ?? throw new InvalidDataException("Embedded Steam ESM bindings are missing.");
+        using var bindings = new StreamReader(bindingStream, Encoding.UTF8);
         return new SteamUiInjectedAsset(
             new UTF8Encoding(false, true).GetString(bytes),
-            Convert.ToHexString(SHA256.HashData(bytes)));
+            Convert.ToHexString(SHA256.HashData(bytes)))
+        {
+            EsmBindingPlan = bindings.ReadToEnd()
+        };
     }
 }

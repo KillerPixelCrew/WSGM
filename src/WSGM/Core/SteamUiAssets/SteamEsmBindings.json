@@ -1,0 +1,564 @@
+{
+  "entry": "/library.js?contenthash=t9xy63v9",
+  "chunks": [
+    {
+      "url": "/chunk~5ad53110ba.js?contenthash=haYcbzyQ",
+      "sha256": "bdea02958ec7c438e80be62ed7099d5190939c949ede104bb91059bec1b2acc9",
+      "anchor": [9557681, 2],
+      "bindings": [
+        {
+          "key": "qam",
+          "range": [8191337, 3]
+        },
+        {
+          "key": "mainMenu",
+          "range": [8233867, 3]
+        },
+        {
+          "key": "mainMenuPanel",
+          "range": [8241371, 3]
+        },
+        {
+          "key": "windowHook",
+          "range": [4027291, 2]
+        },
+        {
+          "key": "browserBar",
+          "range": [8759399, 3]
+        },
+        {
+          "key": "browserFrame",
+          "range": [4900704, 3]
+        },
+        {
+          "key": "noticeRenderer",
+          "range": [8116598, 2]
+        },
+        {
+          "key": "noticeTemplate",
+          "range": [8116130, 2]
+        },
+        {
+          "key": "controllers",
+          "range": [9066790, 2]
+        },
+        {
+          "key": "controllerEditor",
+          "range": [4167975, 1]
+        },
+        {
+          "key": "steamUiStore",
+          "range": [9528790, 1]
+        },
+        {
+          "key": "settingsStore",
+          "range": [9542408, 2]
+        },
+        {
+          "key": "notificationStore",
+          "range": [8944189, 2]
+        },
+        {
+          "key": "libraryClasses",
+          "range": [8562154, 3]
+        },
+        {
+          "key": "libraryTile",
+          "range": [9148160, 2]
+        },
+        {
+          "key": "libraryBadge",
+          "range": [9149871, 3]
+        },
+        {
+          "key": "libraryFallbackBadge",
+          "range": [9149956, 3]
+        },
+        {
+          "key": "GameStatsSection",
+          "range": [5737673, 3]
+        },
+        {
+          "key": "NativeStat",
+          "range": [5725916, 2]
+        },
+        {
+          "key": "react",
+          "range": [8191341, 1]
+        },
+        {
+          "key": "jsx",
+          "range": [8192160, 1]
+        },
+        {
+          "key": "brightnessClass",
+          "range": [6429655, 2]
+        },
+        {
+          "key": "performanceClass",
+          "range": [8946554, 2]
+        },
+        {
+          "key": "audioStore",
+          "range": [4865716, 2]
+        },
+        {
+          "key": "bluetoothService",
+          "range": [4557197, 2]
+        },
+        {
+          "key": "screensaverService",
+          "range": [6690698, 2]
+        },
+        {
+          "key": "storageService",
+          "range": [4734280, 2]
+        },
+        {
+          "key": "storageTransport",
+          "range": [4733975, 2]
+        },
+        {
+          "key": "section",
+          "range": [8050784, 2]
+        },
+        {
+          "key": "row",
+          "range": [8050857, 2]
+        },
+        {
+          "key": "localize",
+          "range": [8050794, 1]
+        },
+        {
+          "key": "performanceRoot",
+          "range": [8195154, 3]
+        },
+        {
+          "key": "routedPages",
+          "range": [5110769, 2]
+        },
+        {
+          "key": "home",
+          "range": [7358096, 3]
+        },
+        {
+          "key": "router",
+          "range": [7929947, 3]
+        },
+        {
+          "key": "routeSwitch",
+          "range": [7379908, 3]
+        },
+        {
+          "key": "tabs",
+          "range": [8795214, 3]
+        },
+        {
+          "key": "routes",
+          "range": [3753778, 1]
+        },
+        {
+          "key": "screensaverSection",
+          "range": [6761187, 3]
+        },
+        {
+          "key": "backstack",
+          "range": [3776350, 3]
+        },
+        {
+          "key": "settingsRoot",
+          "range": [9008665, 3]
+        },
+        {
+          "key": "settingsPages",
+          "range": [6956396, 3]
+        },
+        {
+          "key": "powerMenu",
+          "range": [8866323, 3]
+        },
+        {
+          "key": "collections",
+          "range": [9173609, 2]
+        }
+      ]
+    },
+    {
+      "url": "/library.js?contenthash=t9xy63v9",
+      "sha256": "10670e8314b4b2547854c664a0e3032705bfd960710d51f6ca4277f305a01c56",
+      "anchor": [363659, 1],
+      "bindings": [
+        {
+          "key": "queryClient",
+          "range": [353296, 2]
+        }
+      ]
+    },
+    {
+      "url": "/chunk~6780060d19.js?contenthash=D23mWcHU",
+      "sha256": "1dc4709539ecba54d4a146052713a829c99787a545634004515de8674903dd2e",
+      "anchor": [1851113, 1],
+      "bindings": [
+        {
+          "key": "controllerService",
+          "range": [92796, 2]
+        },
+        {
+          "key": "focusable",
+          "range": [1823797, 2]
+        },
+        {
+          "key": "controllerFocusable",
+          "range": [1823797, 2]
+        }
+      ]
+    },
+    {
+      "url": "/chunk~1fa4b8f2ff.js?contenthash=BmfmDRCl",
+      "sha256": "0e0f68693612577392581258e9b21968c316a8181ec9e924c30433885c1908e5",
+      "anchor": [219851, 1],
+      "bindings": [
+        {
+          "key": "slider",
+          "range": [208501, 2]
+        },
+        {
+          "key": "dropdown",
+          "range": [154123, 2]
+        },
+        {
+          "key": "toggle",
+          "range": [217602, 2]
+        },
+        {
+          "key": "secondaryButton",
+          "range": [85161, 2]
+        },
+        {
+          "key": "primaryButton",
+          "range": [84979, 2]
+        },
+        {
+          "key": "smallButton",
+          "range": [85457, 2]
+        },
+        {
+          "key": "listBuilder",
+          "range": [99752, 2]
+        },
+        {
+          "key": "settingsSection",
+          "range": [82958, 2]
+        },
+        {
+          "key": "valueField",
+          "range": [146677, 2]
+        },
+        {
+          "key": "textField",
+          "range": [94389, 2]
+        },
+        {
+          "key": "dropdownControl",
+          "range": [108050, 2]
+        },
+        {
+          "key": "modalRoot",
+          "range": [138253, 2]
+        },
+        {
+          "key": "modal",
+          "range": [76832, 2]
+        },
+        {
+          "key": "confirmModal",
+          "range": [139570, 2]
+        }
+      ]
+    },
+    {
+      "url": "/chunk~3126832f23.js?contenthash=B40GC_DU",
+      "sha256": "fe7eae61981dfcbab1e7652df70e955c375f5ed40721cfa1b2b61ae3f5d27dce",
+      "anchor": [680995, 2],
+      "bindings": [
+        {
+          "key": "downloadEnum",
+          "range": [106444, 22]
+        }
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "tokens": ["QuickAccessMenuBrowserView"],
+      "keys": ["qam"],
+      "direct": false
+    },
+    {
+      "tokens": ["ReactQueryDevtools", "offlineFirst"],
+      "keys": ["queryClient"],
+      "direct": false
+    },
+    {
+      "tokens": ["#MainMenu_Title", "MainNavMenuContainer"],
+      "keys": ["mainMenu", "mainMenuPanel"],
+      "direct": false
+    },
+    {
+      "tokens": ["#MainMenu_Title", "RunnningAppSeparator"],
+      "keys": ["mainMenuPanel"],
+      "direct": false
+    },
+    {
+      "tokens": ["createContext(null)", "VirtualKeyboardManager", "instance"],
+      "keys": ["windowHook"],
+      "direct": false
+    },
+    {
+      "tokens": ["URLInput", "onEnterKeyPress", "bCanChangeURL", "GetGameInputSupportLevel"],
+      "keys": ["browserBar"],
+      "direct": false
+    },
+    {
+      "tokens": ["BrowserBackstack", "SetCurrentBrowserAndBackstack", "SetGoBackOverride"],
+      "keys": ["browserFrame"],
+      "direct": false
+    },
+    {
+      "tokens": ["controller:\"notification\",method:", "Missing activate function"],
+      "keys": ["noticeRenderer", "noticeTemplate"],
+      "direct": false
+    },
+    {
+      "tokens": ["GetControllerBySerial", "m_unboundControllerList"],
+      "keys": ["controllers"],
+      "direct": false
+    },
+    {
+      "tokens": ["m_pendingEditingConfiguration", "EnsureEditingConfiguration"],
+      "keys": ["controllerEditor"],
+      "direct": false
+    },
+    {
+      "tokens": ["m_GamepadUIAudioStore", "m_bHomeAndQuickAccessButtonsEnabled"],
+      "keys": ["steamUiStore"],
+      "direct": false
+    },
+    {
+      "tokens": ["get clientSettings()", "m_setDeferredSettings"],
+      "keys": ["settingsStore"],
+      "direct": false
+    },
+    {
+      "tokens": ["m_nNextTestNotificationID", "ProcessNotification(", "RemoveGroupFromTray("],
+      "keys": ["notificationStore"],
+      "direct": false
+    },
+    {
+      "tokens": ["ControllerSupportIcon:\"", "LibraryItemIcons:\"", "LibraryItemBox:\""],
+      "keys": ["libraryClasses"],
+      "direct": true
+    },
+    {
+      "tokens": ["ControllerSupportIcon", "appportrait_"],
+      "keys": ["libraryTile", "libraryBadge", "libraryFallbackBadge"],
+      "direct": false
+    },
+    {
+      "tokens": ["GameStatsSection:\"", "PlayBarDetailLabel:\"", "LastPlayedInfo:\""],
+      "keys": ["GameStatsSection", "NativeStat"],
+      "direct": false
+    },
+    {
+      "tokens": ["react.transitional.element", "useState", "cloneElement", "createElement"],
+      "keys": ["react"],
+      "direct": true
+    },
+    {
+      "tokens": ["react.transitional.element", ".jsx", ".jsxs"],
+      "keys": ["jsx"],
+      "direct": true
+    },
+    {
+      "tokens": ["m_flDisplayBrightness", "is_display_brightness_available"],
+      "keys": ["brightnessClass"],
+      "direct": false
+    },
+    {
+      "tokens": ["SteamClient.System.Perf", "RegisterForStateChanges", "m_msgState"],
+      "keys": ["performanceClass"],
+      "direct": false
+    },
+    {
+      "tokens": ["SteamClient.System.Audio", "RegisterForDeviceAdded", "m_bAvailable"],
+      "keys": ["audioStore"],
+      "direct": false
+    },
+    {
+      "tokens": ["BluetoothManager.GetState#1"],
+      "keys": ["bluetoothService"],
+      "direct": false
+    },
+    {
+      "tokens": ["Screensaver.GetActiveState#1", "Screensaver.ForceScreensaver#1"],
+      "keys": ["screensaverService"],
+      "direct": false
+    },
+    {
+      "tokens": ["Screensaver.GetActiveState#1", "Screensaver.GetLocalScreensavers#1"],
+      "keys": ["screensaverService"],
+      "direct": false
+    },
+    {
+      "tokens": ["SteamInputManager.GetControllerList#1", "GetControllerListHandler"],
+      "keys": ["controllerService"],
+      "direct": false
+    },
+    {
+      "tokens": ["StorageDeviceManager.IsServiceAvailable#1"],
+      "keys": ["storageService"],
+      "direct": false
+    },
+    {
+      "tokens": ["GetDefaultTransport", "m_transport"],
+      "keys": ["storageTransport"],
+      "direct": false
+    },
+    {
+      "tokens": ["PanelSectionTitle", "PanelSectionRow", "spinner"],
+      "keys": ["section", "row"],
+      "direct": false
+    },
+    {
+      "tokens": [
+        "Attempting to localize token",
+        "Unable to find localization token",
+        "LocalizeString"
+      ],
+      "keys": ["localize"],
+      "direct": false
+    },
+    {
+      "tokens": [
+        "#QuickAccess_Tab_Perf_Common_Settings",
+        "#QuickAccess_Tab_Perf_BatteryTimeRemaining",
+        ".ON_FRAME?"
+      ],
+      "keys": ["performanceRoot"],
+      "direct": false
+    },
+    {
+      "tokens": ["DialogSlider_Container", "DropDownField", "SliderField"],
+      "keys": [
+        "slider",
+        "dropdown",
+        "toggle",
+        "secondaryButton",
+        "primaryButton",
+        "smallButton",
+        "listBuilder",
+        "settingsSection",
+        "valueField",
+        "textField",
+        "dropdownControl"
+      ],
+      "direct": false
+    },
+    {
+      "tokens": ["Either closeModal or onCancel should be passed to GenericDialog. Classes: "],
+      "keys": ["modalRoot"],
+      "direct": false
+    },
+    {
+      "tokens": ["props.bDisableBackgroundDismiss"],
+      "keys": ["modal"],
+      "direct": false
+    },
+    {
+      "tokens": ["disableRouteReporting"],
+      "keys": ["routedPages"],
+      "direct": false
+    },
+    {
+      "tokens": ["HomeTabsActive", "#Showcase_RecentGames"],
+      "keys": ["home"],
+      "direct": false
+    },
+    {
+      "tokens": ["Settings.Root()", "TopLevelTransition"],
+      "keys": ["router"],
+      "direct": false
+    },
+    {
+      "tokens": ["computedMatch", "TopLevelTransition"],
+      "keys": ["routeSwitch"],
+      "direct": false
+    },
+    {
+      "tokens": [".TabRowTabs", "activeTab:"],
+      "keys": ["tabs"],
+      "direct": false
+    },
+    {
+      "tokens": ["GameAPIOSK:", "/gameapiosk"],
+      "keys": ["routes"],
+      "direct": false
+    },
+    {
+      "tokens": ["#Settings_Customization_Screensaver", "ForceScreensaver"],
+      "keys": ["screensaverSection"],
+      "direct": false
+    },
+    {
+      "tokens": ["router-backstack"],
+      "keys": ["backstack"],
+      "direct": false
+    },
+    {
+      "tokens": ["#Settings_Title", "SettingsModal", "SettingsTitleBar"],
+      "keys": ["settingsRoot"],
+      "direct": false
+    },
+    {
+      "tokens": [
+        "#Settings_Page_Display",
+        "#Settings_Page_Power",
+        "#Settings_Page_Audio",
+        "#Settings_Page_Controller"
+      ],
+      "keys": ["settingsPages"],
+      "direct": false
+    },
+    {
+      "tokens": ["#Quit_Shutdown", "#SwitchToDesktop"],
+      "keys": ["powerMenu"],
+      "direct": false
+    },
+    {
+      "tokens": ["focusableIfEmpty", "onActivate", "\"Panel\""],
+      "keys": ["focusable"],
+      "direct": false
+    },
+    {
+      "tokens": ["\"flow-children\"", "onActivate:", "focusClassName", "focusWithinClassName"],
+      "keys": ["controllerFocusable"],
+      "direct": false
+    },
+    {
+      "tokens": ["k_EAppUpdateProgress_Preallocating=", "k_EAppUpdateProgress_Download="],
+      "keys": ["downloadEnum"],
+      "direct": false
+    },
+    {
+      "tokens": ["Computing localGamesCollection", "local-install"],
+      "keys": ["collections"],
+      "direct": false
+    },
+    {
+      "tokens": ["strMiddleButtonText", "bProgressDialog", "bAlertDialog"],
+      "keys": ["confirmModal"],
+      "direct": false
+    }
+  ]
+}

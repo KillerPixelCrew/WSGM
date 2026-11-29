@@ -1272,9 +1272,11 @@
     runtime.exported([...NativeFocusableTokens], (value) => {
       if (typeof value !== "function") return false;
       const source = String(value);
-      return ["onActivate", "onCancel", "focusableIfEmpty", "focusClassName"].every((token) =>
-        source.includes(token),
-      );
+      const markers =
+        runtime.format === "esm"
+          ? ["flow-children", "onActivate", "focusClassName", "focusWithinClassName"]
+          : ["onActivate", "onCancel", "focusableIfEmpty", "focusClassName"];
+      return markers.every((token) => source.includes(token));
     });
   // Native Steam controls shared by plugin pages and toolkit-owned surfaces. Component export names
   // are minified and change between client builds, so every control is selected from a uniquely
@@ -1301,8 +1303,8 @@
   // the arguments are the minifier's; the names are the author's.
   const steamClassNamesOf = (source) => {
     const names = new Set();
-    for (const literal of source.matchAll(/"([^"\\]*)"|'([^'\\]*)'/gu)) {
-      for (const name of (literal[1] ?? literal[2]).split(/\s+/u)) {
+    for (const literal of source.matchAll(/"([^"\\]*)"|'([^'\\]*)'|`([^`\\$]*)`/gu)) {
+      for (const name of (literal[1] ?? literal[2] ?? literal[3]).split(/\s+/u)) {
         if (name) names.add(name);
       }
     }
@@ -1408,7 +1410,11 @@
     // observer), the rest being plain functions and a context; two such exports are refused.
     const tabsFactory = runtime.findUnique([".TabRowTabs", "activeTab:"]);
     const tabs = tabsFactory
-      ? uniqueSteamExport(runtime(tabsFactory[0]), (value) => typeof value?.type === "function")
+      ? uniqueSteamExport(runtime(tabsFactory[0]), (value) =>
+          runtime.format === "esm"
+            ? typeof value === "function" && String(value).includes("belowHeaderTabsContent")
+            : typeof value?.type === "function",
+        )
       : null;
     const modalRoot = optionalSteamExport(
       runtime,
@@ -1455,7 +1461,7 @@
     // list builder, the routed sidebar and Steam's confirm modal.
     const fieldModule = runtime(runtime.findUnique(FieldTokens)[0]);
     const settingsSection = uniqueSteamExport(fieldModule, (value) =>
-      sourceOfSteamComponent(value).includes('"DialogSettingsSection"'),
+      steamClassNamesOf(sourceOfSteamComponent(value)).has("DialogSettingsSection"),
     );
     // The name/value field sets `inlineWrap` to "shift-children-below" and makes the row focusable.
     // The field layout it draws through reads the same props, but takes a second argument beside
@@ -1463,7 +1469,7 @@
     const valueField = uniqueSteamExport(fieldModule, (value) => {
       if (typeof value !== "function" || value.length !== 1) return false;
       const source = String(value);
-      return ["inlineWrap", '"shift-children-below"', "focusable"].every((token) =>
+      return ["inlineWrap", "shift-children-below", "focusable"].every((token) =>
         source.includes(token),
       );
     });
@@ -1518,6 +1524,15 @@
     const factory = runtime.findUnique(PanelLayoutTokens);
     if (!factory) return null;
     const layout = runtime(factory[0]);
+    if (runtime.format === "esm") {
+      const isComponent = (value) =>
+        typeof value === "function" ||
+        (!!value &&
+          typeof value === "object" &&
+          !!value.$$typeof &&
+          (typeof value.type === "function" || typeof value.render === "function"));
+      return isComponent(layout.section) && isComponent(layout.row) ? layout : null;
+    }
     const section = uniqueSteamExport(layout, (value) => {
       if (typeof value !== "function") return false;
       const source = String(value);
@@ -1801,6 +1816,10 @@
   const resolveSteamLocalizer = (runtime) => {
     const localization = runtime.findUnique([...LocalizationTokens]);
     if (!localization) return null;
+    if (runtime.format === "esm") {
+      const localize = runtime(localization[0]).localize;
+      return typeof localize === "function" ? localize : null;
+    }
     return uniqueSteamExport(runtime(localization[0]), (value) => {
       if (typeof value !== "function") return false;
       const source = String(value);
@@ -3257,8 +3276,71 @@
           script.type === "module" && /\/library\.js\?contenthash=[\w-]+$/u.test(script.src),
       )
     ) {
-      // The initialized ESM document can host the bridge and gates using Steam's public objects.
-      // A gate that asks for a factory must refuse; a chunk URL is not a Webpack module id.
+      const modules = Reflect.get(window, Symbol.for("SteamUiToolkit.esmBindings.v1"));
+      if (Array.isArray(modules)) {
+        const matches = (tokens) => {
+          if (
+            !Array.isArray(tokens) ||
+            tokens.length === 0 ||
+            !tokens.every((token) => typeof token === "string" && token.length > 0)
+          ) {
+            throw new Error("Steam module fingerprint invalid");
+          }
+          const contains = (entry) => tokens.every((token) => entry.tokens.includes(token));
+          const exact = modules
+            .map((module, index) => ({ module, index }))
+            .filter(({ module }) => module.tokens.length === tokens.length && contains(module));
+          return exact.length
+            ? exact
+            : modules
+                .map((module, index) => ({ module, index }))
+                .filter(({ module }) => contains(module));
+        };
+        const resolve = (id) => {
+          if (!/^esm:\d+$/u.test(id) || !modules[Number(id.slice(4))]) {
+            throw new Error(`Steam ESM binding group absent: ${id}`);
+          }
+          return modules[Number(id.slice(4))].exports;
+        };
+        const findUnique = (tokens) => {
+          const match = matches(tokens);
+          return match.length === 1 ? [`esm:${match[0].index}`, match[0].module.source] : null;
+        };
+        const resolveTokens = (tokens) => {
+          const found = findUnique(tokens);
+          if (!found)
+            throw new Error(`Steam ESM binding group absent or ambiguous: ${tokens.join(", ")}`);
+          return resolve(found[0]);
+        };
+        return Object.assign(resolve, {
+          format: "esm",
+          hasEsmBindings: true,
+          count: (tokens) => matches(tokens).length,
+          findUnique,
+          resolve: resolveTokens,
+          exported: (tokens, predicate) => {
+            const values = new Set();
+            for (const value of Object.values(resolveTokens(tokens) ?? {})) {
+              try {
+                if (predicate(value)) values.add(value);
+              } catch {}
+            }
+            if (values.size !== 1)
+              throw new Error(`Steam ESM export absent or ambiguous: ${tokens.join(", ")}`);
+            return [...values][0];
+          },
+          storageProvider: () => {
+            const found = findUnique(["GetDefaultTransport", "m_transport"]);
+            const accessor = found ? resolve(found[0]).storageTransport : null;
+            return {
+              transportModule: found ? 1 : 0,
+              provider: typeof accessor === "function" ? 1 : 0,
+              accessor: typeof accessor === "function" ? accessor : null,
+            };
+          },
+        });
+      }
+      // The initialized ESM document can still host gates using Steam's public objects.
       const unsupported = () => {
         throw new Error("This Steam ESM client does not expose Webpack module factories.");
       };
@@ -9973,6 +10055,9 @@
       if (runtime.format === "esm") {
         // Steam's ESM client publishes the existing Quick Settings singleton under this name.
         store = window.SystemStoragStore;
+        if (!store && runtime.hasEsmBindings && runtime.findUnique(DisplayStoreTokens)) {
+          store = runtime.exported(DisplayStoreTokens, isDisplayStoreClass).Get();
+        }
         if (!store) return gateNotReady("Steam's Quick Settings store is not published yet");
         if (!("m_flDisplayBrightness" in store)) {
           return gateIncompatible("Steam's Quick Settings store has no brightness observable");
@@ -11567,7 +11652,18 @@
       const stores =
         typeof collectionStore()?.GetCollection === "function" &&
         typeof appStore()?.GetAppOverviewByAppID === "function";
-      const { home, search } = findHome(react);
+      const mounted = findHome(react);
+      const home =
+        mounted.home ??
+        (runtime.format === "esm"
+          ? optionalSteamExport(
+              runtime,
+              ["HomeTabsActive", CarouselTokens[0]],
+              (value) =>
+                typeof value?.type === "function" && String(value.type).includes("HomeTabsActive"),
+            )
+          : null);
+      const search = mounted.search;
       const facts = {
         homeModule: 1,
         homeFound: home ? 1 : 0,
@@ -11817,7 +11913,7 @@
     const MaximumDescent = 12;
     let react;
     let tile = null;
-    let badge = null;
+    let badgeTypes = [];
     let settings = null;
     let classes = null;
     let reportedBigArt = null;
@@ -11930,7 +12026,7 @@
     // components on the way are left untouched, which keeps every identity Valve's reconciler holds.
     const decorate = (element, depth) => {
       if (depth > MaximumDescent || !react.isValidElement(element)) return element;
-      if (element.type === badge) {
+      if (badgeTypes.includes(element.type)) {
         placed++;
         return withBadge(element);
       }
@@ -11996,7 +12092,12 @@
       });
       const badges = Object.keys(exports).filter((name) => {
         const value = exports[name];
-        return typeof value === "function" && String(value).includes(TileTokens[0]);
+        return runtime.format === "esm"
+          ? (name === "libraryBadge" || name === "libraryFallbackBadge") &&
+              (typeof value === "function" ||
+                typeof value?.type === "function" ||
+                typeof value?.render === "function")
+          : typeof value === "function" && String(value).includes(TileTokens[0]);
       });
       const memo = tiles.length === 1 ? exports[tiles[0]] : null;
       const descriptor = memo ? Object.getOwnPropertyDescriptor(memo, "type") : null;
@@ -12044,7 +12145,7 @@
           facts,
         );
       }
-      if (badges.length !== 1) {
+      if (badges.length !== (runtime.format === "esm" ? 2 : 1)) {
         return gateIncompatible(
           `Steam Input badge export was ${badges.length ? "ambiguous" : "absent"}`,
           facts,
@@ -12057,7 +12158,7 @@
         {
           react: resolvedReact,
           tile: memo,
-          badge: exports[badges[0]],
+          badgeTypes: badges.map((name) => exports[name]),
           classes: foundClasses,
           settings: foundSettings,
         },
@@ -12070,7 +12171,7 @@
       bind: (handles, ledger) => {
         react = handles.react;
         tile = handles.tile;
-        badge = handles.badge;
+        badgeTypes = handles.badgeTypes;
         classes = handles.classes;
         settings = handles.settings;
         // Subscribed first, so removal releases the tile before it stops hearing the host.
@@ -12089,6 +12190,7 @@
       },
       unbind: () => {
         component = null;
+        badgeTypes = [];
         reading = local.publish(null);
         local.changed();
         tileCache.clear();
@@ -12155,40 +12257,44 @@
       }
       return null;
     };
-    const renderStat = (library) =>
-      react.createElement(
+    const renderStat = (library) => {
+      const value = react.createElement(
+        "div",
+        {
+          className: classes.value,
+          title: library.reason || library.name,
+          style: library.installed ? undefined : { opacity: 0.55, whiteSpace: "normal" },
+        },
+        library.installed || !library.managed ? library.name : `${library.name}: Unavailable`,
+        library.reason
+          ? react.createElement("div", { style: { fontSize: "12px" } }, library.reason)
+          : null,
+        !library.installed && library.managed && ui?.dialogButton
+          ? react.createElement(
+              ui.dialogButton,
+              {
+                onClick: () =>
+                  request(publicationId, "recheck", {
+                    appId: library.appId,
+                  }).catch(() => {}),
+              },
+              "Recheck",
+            )
+          : null,
+      );
+      if (classes.nativeStat)
+        return react.createElement(classes.nativeStat, { label: label() }, value);
+      return react.createElement(
         "div",
         { key: StatKey, className: classes.stat },
         react.createElement(
           "div",
           { className: classes.right },
           react.createElement("div", { className: classes.label }, label()),
-          react.createElement(
-            "div",
-            {
-              className: classes.value,
-              title: library.reason || library.name,
-              style: library.installed ? undefined : { opacity: 0.55, whiteSpace: "normal" },
-            },
-            library.installed || !library.managed ? library.name : `${library.name}: Unavailable`,
-            library.reason
-              ? react.createElement("div", { style: { fontSize: "12px" } }, library.reason)
-              : null,
-            !library.installed && library.managed && ui?.dialogButton
-              ? react.createElement(
-                  ui.dialogButton,
-                  {
-                    onClick: () =>
-                      request(publicationId, "recheck", {
-                        appId: library.appId,
-                      }).catch(() => {}),
-                  },
-                  "Recheck",
-                )
-              : null,
-          ),
+          value,
         ),
       );
+    };
     const transform = (create, type, props, key) => {
       if (type !== "div" || !gate.installed() || !classes || props?.className !== classes.section)
         return undefined;
@@ -12243,7 +12349,13 @@
       // Valve's names for the play bar's classes, mapped to whatever this build emitted. Read by
       // name, never written down.
       const map = classMapOf(runtime(classFactory[0]));
-      if (!map || RequiredClasses.some((name) => typeof map[name] !== "string" || !map[name])) {
+      const esm = runtime.format === "esm";
+      if (
+        !map ||
+        (esm
+          ? typeof map.GameStatsSection !== "string" || typeof map.NativeStat !== "function"
+          : RequiredClasses.some((name) => typeof map[name] !== "string" || !map[name]))
+      ) {
         return gateIncompatible("the play bar class map lacks a stat class", facts);
       }
       const join = (...names) =>
@@ -12262,6 +12374,7 @@
             right: join("GameStatRight"),
             label: join("PlayBarLabel"),
             value: join("PlayBarDetailLabel", "LastPlayedInfo"),
+            nativeStat: esm ? map.NativeStat : null,
           },
           localize: resolveSteamLocalizer(runtime),
           ui: components ? { ...components, react: resolvedReact } : null,
@@ -13158,7 +13271,12 @@
         );
       }
       const root = runtime.exported([...RootTokens], (value) =>
-        sourceMatches(value, ["#Settings_Title", "show-icon", '"Settings"']),
+        sourceMatches(
+          value,
+          runtime.format === "esm"
+            ? ["#Settings_Title", "show-icon"]
+            : ["#Settings_Title", "show-icon", '"Settings"'],
+        ),
       );
       const jsx = runtime.resolve([...JsxRuntimeTokens]);
       if (!root || typeof jsx?.jsx !== "function" || typeof jsx?.jsxs !== "function") {
@@ -13298,6 +13416,7 @@
     let react;
     let icon;
     let memo = null;
+    let esmPanelRoot = null;
     let panel = null;
     let hosts = null;
     // What the last render actually saw and did. Everything else can report success while the panel
@@ -13468,7 +13587,8 @@
       panelCache.set(original, wrapped);
       return wrapped;
     };
-    const isPanelRoot = (type) => sourceMatches(type, PanelRootTokens);
+    const isPanelRoot = (type) =>
+      esmPanelRoot ? type === esmPanelRoot : sourceMatches(type, PanelRootTokens);
     // Descends the rendered tree to the panel root. Function components on the way down are replaced
     // by wrappers that render the original and keep descending (descendInto); anything else is
     // descended through its children.
@@ -13545,7 +13665,11 @@
           facts,
         );
       }
-      return gateReady({ react: resolvedReact, memo: found }, facts);
+      const panelComponent = runtime.format === "esm" ? exports.mainMenuPanel : null;
+      if (runtime.format === "esm" && typeof panelComponent !== "function") {
+        return gateIncompatible("Steam ESM menu list is not a function", facts);
+      }
+      return gateReady({ react: resolvedReact, memo: found, panelComponent }, facts);
     };
     // What every claimed component draws: its original, then the descent to the panel root.
     const descending = (original) =>
@@ -13559,6 +13683,7 @@
         react = handles.react;
         icon = createIconRenderer(react);
         memo = handles.memo;
+        esmPanelRoot = handles.panelComponent;
         // The memo object is the public handle, and every consumer holds the same one, so claiming
         // its `type` reaches the panel wherever it is rendered without patching a single caller.
         // The claim reaches the next mount only; what is already on screen is adopted.
@@ -13602,6 +13727,7 @@
         );
       },
       unbind: () => {
+        esmPanelRoot = null;
         panel = null;
         hosts = null;
         desired = { items: [], hidden: [] };
@@ -14043,10 +14169,14 @@
         children: [
           react.createElement(
             "div",
-            { className: classes.Header, key: "header" },
-            react.createElement("div", { className: classes.Title }, notice.title),
+            { className: classes?.Header, key: "header" },
+            react.createElement(
+              classes ? "div" : "strong",
+              { className: classes?.Title },
+              notice.title,
+            ),
           ),
-          react.createElement("div", { className: classes.Body, key: "body" }, notice.body),
+          react.createElement("div", { className: classes?.Body, key: "body" }, notice.body),
         ],
       });
     };
@@ -14125,23 +14255,34 @@
       find: (runtime) => {
         const storeFactory = runtime.findUnique(StoreTokens);
         const rendererFactory = runtime.findUnique(RendererTokens);
-        const classesFactory = runtime.findUnique(ClassTokens);
+        const esm = runtime.format === "esm";
+        const classesFactory = esm ? null : runtime.findUnique(ClassTokens);
         const facts = {
           store: storeFactory ? 1 : 0,
           renderer: rendererFactory ? 1 : 0,
           classes: classesFactory ? 1 : 0,
         };
-        if (!storeFactory || !rendererFactory || !classesFactory)
+        if (!storeFactory || !rendererFactory || (!esm && !classesFactory))
           return gateIncompatible(
             "Steam's notification store, renderer or styles are not one match each",
             facts,
           );
         const store = storeOf(runtime(storeFactory[0]));
-        const { renderer, template } = rendererExports(runtime(rendererFactory[0]));
-        const classes = runtime(classesFactory[0]);
+        const surfaces = runtime(rendererFactory[0]);
+        const { renderer, template } = esm
+          ? { renderer: surfaces.noticeRenderer, template: surfaces.noticeTemplate }
+          : rendererExports(surfaces);
+        const classes = classesFactory ? runtime(classesFactory[0]) : null;
         const react = resolveReact(runtime);
         const jsx = runtime.resolve([...JsxRuntimeTokens]);
-        if (!store || !renderer || !template || !classes?.Title || !classes?.Body || !react || !jsx)
+        if (
+          !store ||
+          typeof renderer !== "function" ||
+          typeof template !== "function" ||
+          (!esm && (!classes?.Title || !classes?.Body)) ||
+          !react ||
+          !jsx
+        )
           return gateIncompatible("Steam's notification exports are unavailable", facts);
         return gateReady({ store, renderer, template, classes, react, jsx }, facts);
       },
@@ -14223,6 +14364,7 @@
     };
     // Steam's own route switch, matched the way the gate matches the list it renders.
     const SwitchTokens = ["computedMatch", "TopLevelTransition"];
+    const EsmSwitchTokens = ["computedMatch", "navKey:", "accessibility_reduce_motion"];
     // The router, unique on this pair. "Settings.Root()" alone matches six modules and
     // "TopLevelTransition" is the switch's own; together they name exactly one.
     const RouterTokens = ["Settings.Root()", "TopLevelTransition"];
@@ -14371,7 +14513,7 @@
     // (verified against the live client on 2026-09-10), so the handle comes from the rendered tree,
     // which is also where decky-loader gets it. The search matches on component source, through the
     // gate's own claims, or a find while the claims are held finds no router.
-    const findMounted = () => {
+    const findMounted = (switchTokens) => {
       let found = null;
       let routeSwitch = false;
       const roots = reactRootFibers();
@@ -14385,7 +14527,7 @@
         ) {
           found = elementType;
         }
-        routeSwitch ||= sourceMatches(unclaimedValue(node.type, switchKeys), SwitchTokens);
+        routeSwitch ||= sourceMatches(unclaimedValue(node.type, switchKeys), switchTokens);
         return !!found && routeSwitch;
       });
       return { memo: found, routeSwitch, roots: roots.length };
@@ -14431,7 +14573,8 @@
         });
       }
       const routeSwitch = runtime.count([...SwitchTokens]);
-      const mountedNow = findMounted();
+      const switchTokens = runtime.format === "esm" ? EsmSwitchTokens : SwitchTokens;
+      const mountedNow = findMounted(switchTokens);
       const descriptor = mountedNow.memo
         ? Object.getOwnPropertyDescriptor(mountedNow.memo, "type")
         : null;
@@ -14455,7 +14598,7 @@
       if (!claimed && !facts.claimable) {
         return gateIncompatible("the router's type is not writable and configurable", facts);
       }
-      return gateReady({ react: resolvedReact, memo: mountedNow.memo }, facts);
+      return gateReady({ react: resolvedReact, memo: mountedNow.memo, switchTokens }, facts);
     };
     const gate = defineGate({
       name: "pages",
@@ -14476,7 +14619,7 @@
         if (!claimedRouter.ok) return claimedRouter.error;
         const routeSwitch = ledger.component({
           keys: switchKeys,
-          match: (_fiber, type) => sourceMatches(type, SwitchTokens),
+          match: (_fiber, type) => sourceMatches(type, handles.switchTokens),
           wrap: (originalSwitch) =>
             function SteamUiPageSwitch(props) {
               const children = react.Children.toArray(props?.children);
@@ -14669,7 +14812,16 @@
       const system = window.SteamClient?.System;
       if (!system) return gateNotReady("SteamClient.System unavailable");
       const esm = runtime.format === "esm";
-      const published = store();
+      let published = store();
+      if (
+        esm &&
+        !published &&
+        runtime.hasEsmBindings &&
+        runtime.findUnique(PerfStoreTokens) &&
+        !system.Perf
+      ) {
+        published = runtime.exported(PerfStoreTokens, isPerfStoreClass).Get();
+      }
       const perfStore = esm ? Number(!!published) : runtime.count(PerfStoreTokens);
       const namespace = system.Perf;
       const perfNamespaceAbsent =
@@ -15012,7 +15164,7 @@
    */
   function createScreensaverSettings() {
     const patchId = "steam-ui.screensaver";
-    const SectionTokens = ['"#Settings_Customization_Screensaver"', "ForceScreensaver"];
+    const SectionTokens = ["#Settings_Customization_Screensaver", "ForceScreensaver"];
     const PluggedInSetting = "system_idle_screensaver_ac_sec";
     const BatterySetting = "system_idle_screensaver_battery_sec";
     // Steam's settings can arrive after the gate installs. The first report is retried on this
@@ -17263,10 +17415,11 @@
         return gateIncompatible(
           "React, fields, layout or localization runtime was not a unique match",
         );
-      const performanceRoot = uniqueFunction(runtime(performanceFactory[0]), [
-        ".ON_FRAME?",
-        "return",
-      ]);
+      const performanceExports = runtime(performanceFactory[0]);
+      const performanceRoot =
+        runtime.format === "esm"
+          ? uniqueSteamExport(performanceExports, (value) => typeof value === "function")
+          : uniqueFunction(performanceExports, [".ON_FRAME?", "return"]);
       if (!performanceRoot)
         return gateIncompatible("performance panel root was not a unique match");
       // Steam's Focusable, for the kit's folding section headings. Not required: without it a
