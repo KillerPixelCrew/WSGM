@@ -65,6 +65,10 @@ internal sealed class SteamGuideChordMirror : IDisposable
         "\"controller_type\"\\s+\"controller_neptune\"",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
+    private static readonly Regex ChordProgenitor = new(
+        "\"progenitor\"\\s+\"default://(?:[^\"\\r\\n]*[\\\\/])?controller_base[\\\\/]chord_neptune\\.vdf\"",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     private static readonly Regex Revision = new(
         "\"revision\"\\s+\"(\\d+)\"",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -175,6 +179,11 @@ internal sealed class SteamGuideChordMirror : IDisposable
             var wanted = !_disposed && _enabled && _targetActive;
             if (wanted == _watcher is not null)
             {
+                if (!_enabled)
+                {
+                    RestoreUnderGate(forget: true);
+                }
+
                 return;
             }
 
@@ -185,7 +194,7 @@ internal sealed class SteamGuideChordMirror : IDisposable
             else
             {
                 StopUnderGate();
-                RestoreUnderGate(true);
+                RestoreUnderGate(forget: true);
                 changed = true;
             }
         }
@@ -203,7 +212,26 @@ internal sealed class SteamGuideChordMirror : IDisposable
     {
         lock (_gate)
         {
-            return RestoreUnderGate(forget);
+            try
+            {
+                var restored = RestoreUnderGate(forget);
+                var marker = _template + ResetMarkerSuffix;
+                if (forget)
+                {
+                    File.Delete(marker);
+                }
+                else if (_watcher is not null)
+                {
+                    AtomicFile.WriteText(marker, DateTimeOffset.UtcNow.ToString("O"), durable: false);
+                }
+
+                return restored;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Warn($"Guide chord reset state could not be saved: {ex.Message}");
+                return false;
+            }
         }
     }
 
@@ -213,7 +241,7 @@ internal sealed class SteamGuideChordMirror : IDisposable
     {
         lock (_gate)
         {
-            if (_disposed || (_watcher is null && !_targetActive))
+            if (_watcher is null)
             {
                 return;
             }
@@ -353,6 +381,16 @@ internal sealed class SteamGuideChordMirror : IDisposable
 
         if (autosave is null || text is null)
         {
+            RestoreIncompleteMirrorUnderGate();
+            return;
+        }
+
+        var tokens = Tokenize(text);
+        if (!IsNeptuneLayout(tokens))
+        {
+            Log.Change("steam-chord-mirror",
+                "Guide chord autosave is incomplete. Keeping the last complete template.", LogLevel.Warn);
+            RestoreIncompleteMirrorUnderGate();
             return;
         }
 
@@ -360,6 +398,7 @@ internal sealed class SteamGuideChordMirror : IDisposable
         var marker = _template + ResetMarkerSuffix;
         if (File.Exists(marker) && File.GetLastWriteTimeUtc(marker) >= File.GetLastWriteTimeUtc(autosave))
         {
+            RestoreIncompleteMirrorUnderGate();
             return;
         }
 
@@ -372,9 +411,17 @@ internal sealed class SteamGuideChordMirror : IDisposable
                 return;
             }
 
+            if (!IsValveTemplate(File.ReadAllText(backup, Encoding.UTF8)))
+            {
+                Log.Change("steam-chord-mirror",
+                    "Valve's chord template backup is incomplete or mirrored. It was preserved for recovery.",
+                    LogLevel.Warn);
+                return;
+            }
+
             // Steam's bootstrapper checks the package file's size on every start; see the remarks.
             var size = checked((int)new FileInfo(backup).Length);
-            var mirror = FitToSize(text, size);
+            var mirror = FitToSize(tokens, size);
             var revision = Revision.Match(text) is { Success: true } match ? match.Groups[1].Value : "?";
             if (mirror is null)
             {
@@ -384,6 +431,7 @@ internal sealed class SteamGuideChordMirror : IDisposable
                     $"Guide chord layout (revision {revision}) does not fit Steam's {size}-byte template even " +
                     "without whitespace; not mirrored, or Steam would reinstall its package on every start.",
                     LogLevel.Warn);
+                RestoreIncompleteMirrorUnderGate();
                 return;
             }
 
@@ -403,6 +451,22 @@ internal sealed class SteamGuideChordMirror : IDisposable
         }
     }
 
+    private void RestoreIncompleteMirrorUnderGate()
+    {
+        try
+        {
+            if (!File.Exists(_template)
+                || !IsNeptuneLayout(Tokenize(File.ReadAllText(_template, Encoding.UTF8))))
+            {
+                RestoreUnderGate(forget: false);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn($"Guide chord template could not be checked: {ex.Message}");
+        }
+    }
+
     private void EnsureBackupUnderGate()
     {
         var backup = _template + BackupSuffix;
@@ -412,9 +476,9 @@ internal sealed class SteamGuideChordMirror : IDisposable
         }
 
         var current = File.ReadAllText(_template, Encoding.UTF8);
-        if (IsMirror(current))
+        if (!IsValveTemplate(current))
         {
-            // Ours from an earlier run; Valve's copy is already the backup.
+            // Keep the previous Valve backup if the current file is mirrored or incomplete.
             return;
         }
 
@@ -424,7 +488,7 @@ internal sealed class SteamGuideChordMirror : IDisposable
             return;
         }
 
-        File.Copy(_template, backup, true);
+        CopyAtomically(_template, backup);
         Log.Change("steam-chord-mirror", $"Valve's chord template backed up as '{Path.GetFileName(backup)}'.");
     }
 
@@ -438,24 +502,27 @@ internal sealed class SteamGuideChordMirror : IDisposable
 
         try
         {
-            if (File.Exists(_template) && !IsMirror(File.ReadAllText(_template, Encoding.UTF8)))
+            var current = File.Exists(_template) ? File.ReadAllText(_template, Encoding.UTF8) : null;
+            if (current is not null && IsValveTemplate(current))
             {
                 // Valve's file is already in place, from an update or an earlier restore.
             }
             else
             {
-                File.Copy(backup, _template, true);
+                var original = File.ReadAllText(backup, Encoding.UTF8);
+                if (!IsValveTemplate(original))
+                {
+                    Log.Warn("Valve's chord template backup is incomplete or mirrored. It was preserved for recovery.");
+                    return false;
+                }
+
+                CopyAtomically(backup, _template);
                 Log.Change("steam-chord-mirror", "Valve's chord template restored.");
             }
 
             if (forget)
             {
                 File.Delete(backup);
-                File.Delete(_template + ResetMarkerSuffix);
-            }
-            else
-            {
-                File.WriteAllText(_template + ResetMarkerSuffix, DateTimeOffset.UtcNow.ToString("O"));
             }
 
             return true;
@@ -467,6 +534,16 @@ internal sealed class SteamGuideChordMirror : IDisposable
         }
     }
 
+    private static void CopyAtomically(string source, string destination)
+    {
+        AtomicFile.Write(destination, stream =>
+        {
+            using var input = File.OpenRead(source);
+            input.CopyTo(stream);
+            return true;
+        }, durable: false);
+    }
+
     /// <summary>
     ///     Rewrites a layout to exactly <paramref name="size" /> UTF-8 bytes: the indentation is
     ///     dropped first, then every separator between quoted tokens if that still does not fit, and
@@ -474,10 +551,15 @@ internal sealed class SteamGuideChordMirror : IDisposable
     /// </summary>
     /// <param name="text">The VDF text.</param>
     /// <param name="size">The byte count Steam's package manifest records for the template.</param>
-    /// <returns>The padded text, or null when the layout does not fit even without whitespace.</returns>
+    /// <returns>The padded text, or null when the layout is incomplete or does not fit.</returns>
     internal static string? FitToSize(string text, int size)
     {
         var tokens = Tokenize(text);
+        return IsCompleteLayout(tokens) ? FitToSize(tokens, size) : null;
+    }
+
+    private static string? FitToSize(List<(string Text, bool Quoted)> tokens, int size)
+    {
         for (var level = 0; level < 2; level++)
         {
             var compact = Emit(tokens, level);
@@ -493,6 +575,72 @@ internal sealed class SteamGuideChordMirror : IDisposable
         }
 
         return null;
+    }
+
+    private static bool IsCompleteLayout(List<(string Text, bool Quoted)> tokens)
+    {
+        if (tokens.Count < 3 || tokens[0].Text is "{" or "}" || tokens[1].Text != "{")
+        {
+            return false;
+        }
+
+        var depth = 1;
+        var needsValue = false;
+        for (var index = 2; index < tokens.Count; index++)
+        {
+            var (text, quoted) = tokens[index];
+            switch (text)
+            {
+                case "{" when needsValue:
+                    depth++;
+                    needsValue = false;
+                    break;
+                case "}" when !needsValue:
+                    if (--depth == 0)
+                    {
+                        return index == tokens.Count - 1;
+                    }
+
+                    break;
+                case "{" or "}":
+                    return false;
+                default:
+                    if (quoted && (text.Length < 2 || text[^1] != '"'))
+                    {
+                        return false;
+                    }
+
+                    needsValue = !needsValue;
+                    break;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsNeptuneLayout(List<(string Text, bool Quoted)> tokens)
+    {
+        if (!IsCompleteLayout(tokens) || tokens[0].Text != "\"controller_mappings\"")
+        {
+            return false;
+        }
+
+        var neptune = false;
+        var hasGroup = false;
+        for (var index = 2; index + 2 < tokens.Count; index++)
+        {
+            neptune |= tokens[index].Text == "\"controller_type\""
+                       && tokens[index + 1].Text == "\"controller_neptune\"";
+            hasGroup |= tokens[index].Text == "\"group\"" && tokens[index + 1].Text == "{"
+                         && tokens[index + 2].Text != "}";
+        }
+
+        return neptune && hasGroup;
+    }
+
+    private static bool IsValveTemplate(string text)
+    {
+        return !IsMirror(text) && IsNeptuneLayout(Tokenize(text));
     }
 
     private static List<(string Text, bool Quoted)> Tokenize(string text)
@@ -622,7 +770,7 @@ internal sealed class SteamGuideChordMirror : IDisposable
     /// <returns>Whether the type and the chord progenitor are both present.</returns>
     internal static bool IsChordLayout(string text)
     {
-        return NeptuneType.IsMatch(text) && text.Contains(TemplateFileName, StringComparison.Ordinal);
+        return NeptuneType.IsMatch(text) && ChordProgenitor.IsMatch(text);
     }
 
     /// <summary>Whether a template is one this mirror wrote: an autosave names its progenitor, Valve's file does not.</summary>

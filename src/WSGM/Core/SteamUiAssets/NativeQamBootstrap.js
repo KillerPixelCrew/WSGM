@@ -19072,7 +19072,7 @@
               active &&
               Number(appId) === ChordAppId &&
               typeof url === "string" &&
-              url.startsWith("default://")
+              /^default:\/\/(?:.*[\\/])?controller_base[\\/]chord_neptune\.vdf$/i.test(url)
             ) {
               resets++;
               request(patchId, "reset", null).catch(() => {});
