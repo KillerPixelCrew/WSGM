@@ -62,6 +62,10 @@ internal sealed class ViiperControllerBackend : IControllerTargetBackend
     /// <summary>DS4 output-report update flag that marks the motor bytes as valid.</summary>
     private const byte Ds4UpdateRumble = 0x01;
 
+    private const int DualSenseFeedbackLength = 31;
+    private const byte DualSenseUpdateRumble = 0x01;
+    private const byte DualSenseUpdateImprovedRumble = 0x04;
+
     /// <summary>Feedback command ids Steam sends that deliberately produce no motor output.</summary>
     /// <remarks>
     ///     Configuration and identity chatter observed live: clear-mappings, attribute and string
@@ -106,7 +110,9 @@ internal sealed class ViiperControllerBackend : IControllerTargetBackend
     [
         ManagedControllerTarget.SteamDeckComposite,
         ManagedControllerTarget.Xbox360,
-        ManagedControllerTarget.DualShock4
+        ManagedControllerTarget.DualShock4,
+        ManagedControllerTarget.DualSense,
+        ManagedControllerTarget.DualSenseEdge
     ];
 
     /// <inheritdoc />
@@ -171,6 +177,8 @@ internal sealed class ViiperControllerBackend : IControllerTargetBackend
                 ManagedControllerTarget.SteamDeckComposite => "steamdeck",
                 ManagedControllerTarget.Xbox360 => "xbox360",
                 ManagedControllerTarget.DualShock4 => "dualshock4",
+                ManagedControllerTarget.DualSense => "dualsense",
+                ManagedControllerTarget.DualSenseEdge => "dualsenseedge",
                 _ => throw new InvalidOperationException($"The backend cannot create a {kind} target.")
             };
             for (var attempt = 1;; attempt++)
@@ -640,6 +648,8 @@ internal sealed class ViiperControllerBackend : IControllerTargetBackend
                     new DecodedHapticFeedback(
                         report[2] / (float)byte.MaxValue,
                         report[1] / (float)byte.MaxValue),
+                ManagedControllerTarget.DualSense or ManagedControllerTarget.DualSenseEdge =>
+                    DecodeDualSenseFeedback(report),
                 _ => null
             };
         }
@@ -713,6 +723,23 @@ internal sealed class ViiperControllerBackend : IControllerTargetBackend
         }
     }
 
+    private static DecodedHapticFeedback? DecodeDualSenseFeedback(ReadOnlySpan<byte> report)
+    {
+        if (report.Length != DualSenseFeedbackLength)
+        {
+            return null;
+        }
+
+        // The packed state starts with three USB update flags, then right/small and left/large motors.
+        // SDL clears all flags and both motors to restore audio haptics after vibration ends.
+        var updatesMotors = (report[0] & DualSenseUpdateRumble) != 0
+                            || (report[2] & DualSenseUpdateImprovedRumble) != 0;
+        var clearsMotors = report[..5] is [0, 0, 0, 0, 0];
+        return updatesMotors || clearsMotors
+            ? new DecodedHapticFeedback(report[4] / (float)byte.MaxValue, report[3] / (float)byte.MaxValue)
+            : null;
+    }
+
     private unsafe bool SubmitUnderGate(CanonicalControllerSample sample)
     {
         Span<byte> frame = stackalloc byte[SteamDeckNeptuneReport.Length];
@@ -721,6 +748,7 @@ internal sealed class ViiperControllerBackend : IControllerTargetBackend
             ManagedControllerTarget.SteamDeckComposite => SteamDeckNeptuneReport.Length,
             ManagedControllerTarget.Xbox360 => Xbox360Report.Length,
             ManagedControllerTarget.DualShock4 => DualShock4Report.Length,
+            ManagedControllerTarget.DualSense or ManagedControllerTarget.DualSenseEdge => DualSenseReport.Length,
             _ => 0
         };
         switch (_deviceKind)
@@ -733,6 +761,10 @@ internal sealed class ViiperControllerBackend : IControllerTargetBackend
                 break;
             case ManagedControllerTarget.DualShock4:
                 DualShock4Report.Write(sample, frame[..length]);
+                break;
+            case ManagedControllerTarget.DualSense:
+            case ManagedControllerTarget.DualSenseEdge:
+                DualSenseReport.Write(sample, frame[..length], _deviceKind is ManagedControllerTarget.DualSenseEdge);
                 break;
             default:
                 return false;

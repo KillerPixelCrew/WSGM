@@ -718,7 +718,9 @@ public sealed partial class SteamNativeSettingsServiceTests
             [
                 ManagedControllerTarget.SteamDeckComposite,
                 ManagedControllerTarget.Xbox360,
-                ManagedControllerTarget.DualShock4
+                ManagedControllerTarget.DualShock4,
+                ManagedControllerTarget.DualSense,
+                ManagedControllerTarget.DualSenseEdge
             ]);
 
         Assert.True(state.Available);
@@ -726,7 +728,9 @@ public sealed partial class SteamNativeSettingsServiceTests
             state.Targets,
             target => Assert.Equal(nameof(ManagedControllerTarget.SteamDeckComposite), target.Id),
             target => Assert.Equal(nameof(ManagedControllerTarget.Xbox360), target.Id),
-            target => Assert.Equal(nameof(ManagedControllerTarget.DualShock4), target.Id));
+            target => Assert.Equal(nameof(ManagedControllerTarget.DualShock4), target.Id),
+            target => Assert.Equal(nameof(ManagedControllerTarget.DualSense), target.Id),
+            target => Assert.Equal(nameof(ManagedControllerTarget.DualSenseEdge), target.Id));
         Assert.All(state.Targets, target => Assert.True(target.Selectable));
     }
 
@@ -847,6 +851,8 @@ public sealed partial class SteamNativeSettingsServiceTests
     [InlineData("Xbox360", true)]
     [InlineData("SteamDeckComposite", true)]
     [InlineData("DualShock4", true)]
+    [InlineData("DualSense", true)]
+    [InlineData("DualSenseEdge", true)]
     [InlineData("xbox360", false)]
     [InlineData("", false)]
     [InlineData("3", false)]
@@ -855,7 +861,7 @@ public sealed partial class SteamNativeSettingsServiceTests
     {
         // Case-sensitive on purpose: these names come from the projection, so anything else is a
         // caller defect rather than user input to be forgiving about. "3" is rejected even though
-        // Enum.TryParse accepts numeric text, which would otherwise let an out-of-range value in.
+        // Enum.TryParse accepts numeric text, even for a defined target.
         Assert.Equal(
             expected,
             SteamNativeSettingsService.TryParseTarget(candidate, out _));
@@ -886,7 +892,7 @@ public sealed partial class SteamNativeSettingsServiceTests
         Assert.Equal(nameof(ManagedControllerTarget.SteamDeckComposite), state.SelectedTarget);
         Assert.Equal(nameof(ManagedControllerTarget.SteamDeckComposite), state.ObservedTarget);
         Assert.Equal("completed", state.Progress);
-        Assert.Equal(3, state.Targets.Count);
+        Assert.Equal(Enum.GetValues<ManagedControllerTarget>().Length, state.Targets.Count);
         Assert.Contains(ControllerManager.NativeDetail, state.StatusText, StringComparison.Ordinal);
     }
 

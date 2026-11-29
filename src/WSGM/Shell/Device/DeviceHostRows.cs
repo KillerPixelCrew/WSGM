@@ -20,13 +20,15 @@ internal static class DeviceHostRows
     /// </summary>
     /// <remarks>
     ///     Steam Deck first, because it is the target that carries every control the canonical model
-    ///     defines; the other two exist for compatibility with software that does not understand it.
+    ///     defines.
     /// </remarks>
     internal static readonly IReadOnlyList<(ManagedControllerTarget Target, string Label)> Targets =
     [
         (ManagedControllerTarget.SteamDeckComposite, "Steam Deck"),
         (ManagedControllerTarget.Xbox360, "Xbox 360"),
-        (ManagedControllerTarget.DualShock4, "DualShock 4")
+        (ManagedControllerTarget.DualShock4, "DualShock 4"),
+        (ManagedControllerTarget.DualSense, "DualSense"),
+        (ManagedControllerTarget.DualSenseEdge, "DualSense Edge")
     ];
 
     /// <summary>One choice of a host-owned row.</summary>
@@ -357,6 +359,8 @@ internal static class DeviceHostRows
             ManagedControllerTarget.SteamDeckComposite => "DECK",
             ManagedControllerTarget.Xbox360 => "XBOX",
             ManagedControllerTarget.DualShock4 => "DS4",
+            ManagedControllerTarget.DualSense => "DS5",
+            ManagedControllerTarget.DualSenseEdge => "DS5 EDGE",
             _ => "NONE"
         };
     }

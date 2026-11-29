@@ -210,7 +210,8 @@ internal sealed partial class SteamNativeSettingsService
     /// </remarks>
     internal static bool TryParseTarget(string target, out ManagedControllerTarget parsed)
     {
-        return Enum.TryParse(target, false, out parsed) && Enum.IsDefined(parsed);
+        return Enum.TryParse(target, ignoreCase: false, out parsed)
+               && string.Equals(target, Enum.GetName(parsed), StringComparison.Ordinal);
     }
 
     private async Task<SteamUiCommandResult> SetControllerTargetAsync(string target,

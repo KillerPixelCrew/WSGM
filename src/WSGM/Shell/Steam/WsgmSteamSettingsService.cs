@@ -144,7 +144,9 @@ internal sealed class WsgmSteamSettingsService : ISteamNavigationPanelBackend
             [
                 new SteamSettingsChoice(nameof(ManagedControllerTarget.SteamDeckComposite), "Steam Deck Composite"),
                 new SteamSettingsChoice(nameof(ManagedControllerTarget.Xbox360), "Xbox 360"),
-                new SteamSettingsChoice(nameof(ManagedControllerTarget.DualShock4), "DualShock 4")
+                new SteamSettingsChoice(nameof(ManagedControllerTarget.DualShock4), "DualShock 4"),
+                new SteamSettingsChoice(nameof(ManagedControllerTarget.DualSense), "DualSense"),
+                new SteamSettingsChoice(nameof(ManagedControllerTarget.DualSenseEdge), "DualSense Edge")
             ]),
         new("device.glyphs", "Button glyphs", "Labels Steam shows for the physical buttons.",
             WsgmSharedSettings.Get("DeviceIntegration.GlyphSelection"), typeof(DeviceGlyphSelection),
