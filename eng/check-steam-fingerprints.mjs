@@ -38,6 +38,7 @@ import { readFingerprints } from "./steam-fingerprints.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const knownBuildsPath = join(root, "src/WSGM/Core/Steam/steam-client-builds.json");
+const esmBindingsPath = join(root, "src/WSGM/Core/SteamUiAssets/SteamEsmBindings.json");
 
 const installedSteam = () => {
   try {
@@ -98,23 +99,42 @@ const check = (clientRoot) => {
   const { modules, identity } = client;
   console.log(`== ${clientRoot}`);
   if (client.format === "esm") {
-    console.log(
-      `UNSUPPORTED ESM runtime (${client.entries.map(([name, hash]) => `${name}?contenthash=${hash}`).join(", ")}).`,
-    );
-    console.log(
-      `Inspected ${client.chunks.size} linked module files from disk. Chunk matches do not prove export availability.`,
-    );
-    for (const { tokens } of ordered) {
-      const matches = [...client.chunks].filter(([, source]) =>
-        tokens.every((token) => source.includes(token)),
-      );
-      const label = matches.length === 1 ? "CANDIDATE" : matches.length ? "AMBIGUOUS" : "MISSING";
-      console.log(
-        `${label.padEnd(9)} ${JSON.stringify(tokens)} ${matches.map(([file]) => file).join(", ")}`.trimEnd(),
-      );
+    const plan = JSON.parse(readFileSync(esmBindingsPath, "utf8"));
+    const entry = client.entries.map(([name, hash]) => `/${name}?contenthash=${hash}`);
+    let failures = 1;
+    if (entry.length === 1 && entry[0] === plan.entry) {
+      try {
+        const indexed = JSON.parse(
+          execFileSync(
+            process.execPath,
+            [join(root, "eng/build-steam-esm-bindings.mjs"), clientRoot, "-"],
+            { encoding: "utf8" },
+          ),
+        );
+        if (JSON.stringify(indexed) !== JSON.stringify(plan)) {
+          throw new Error("The source-derived binding plan has changed.");
+        }
+        failures = 0;
+        console.log(
+          `ESM: validated ${plan.groups.length} binding groups across ${plan.chunks.length} hashed chunks.`,
+        );
+      } catch (error) {
+        console.log(`FAIL ESM: ${error.message}`);
+      }
+    } else {
+      console.log(`UNSUPPORTED ESM entry (${entry.join(", ")}); no matching binding plan.`);
     }
-    console.log(`identity  ${JSON.stringify(identity)} (ESM compatibility has not been verified)`);
-    results.push({ clientRoot, identity, failures: ordered.length });
+    if (
+      !failures &&
+      record &&
+      identity.channel &&
+      identity.version &&
+      !isKnownBuild(knownBuilds, identity)
+    ) {
+      recordBuild(knownBuildsPath, identity, today);
+    }
+    console.log(`identity  ${JSON.stringify(identity)}`);
+    results.push({ clientRoot, identity, failures });
     return;
   }
   if (modules.size === 0) {
@@ -181,6 +201,6 @@ const failed = results.filter((result) => result.failures);
 console.log(
   failed.length
     ? `FAILED on ${failed.map((result) => `${result.identity.channel ?? "?"} ${result.identity.version ?? result.clientRoot}`).join(", ")}.`
-    : `Every fingerprint matches exactly one module on ${results.map((result) => `${result.identity.channel ?? "?"} ${result.identity.version ?? ""}`.trim()).join(" and ")}.`,
+    : `Steam compatibility inputs match on ${results.map((result) => `${result.identity.channel ?? "?"} ${result.identity.version ?? ""}`.trim()).join(" and ")}.`,
 );
 process.exit(failed.length ? 1 : 0);

@@ -39,6 +39,8 @@
     <AvaloniaXaml Remove="ThirdParty\**"/>
     <EmbeddedResource Include="Core\SteamUiAssets\*.js"
                       LogicalName="WSGM.Core.SteamUiAssets.%(Filename)%(Extension)"/>
+    <EmbeddedResource Include="Core\SteamUiAssets\SteamEsmBindings.json"
+                      LogicalName="WSGM.Core.SteamUiAssets.SteamEsmBindings.json"/>
     <EmbeddedResource Include="Core\Emulators\emulators.json"
                       LogicalName="WSGM.Core.Emulators.emulators.json"/>
     <EmbeddedResource Include="Core\Emulators\bios-catalog.json"
