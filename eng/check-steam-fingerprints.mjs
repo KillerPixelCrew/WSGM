@@ -94,8 +94,29 @@ const today = new Date().toISOString().slice(0, 10);
 const results = [];
 
 const check = (clientRoot) => {
-  const { modules, identity } = readClient(clientRoot);
+  const client = readClient(clientRoot);
+  const { modules, identity } = client;
   console.log(`== ${clientRoot}`);
+  if (client.format === "esm") {
+    console.log(
+      `UNSUPPORTED ESM runtime (${client.entries.map(([name, hash]) => `${name}?contenthash=${hash}`).join(", ")}).`,
+    );
+    console.log(
+      `Inspected ${client.chunks.size} linked module files from disk. Chunk matches do not prove export availability.`,
+    );
+    for (const { tokens } of ordered) {
+      const matches = [...client.chunks].filter(([, source]) =>
+        tokens.every((token) => source.includes(token)),
+      );
+      const label = matches.length === 1 ? "CANDIDATE" : matches.length ? "AMBIGUOUS" : "MISSING";
+      console.log(
+        `${label.padEnd(9)} ${JSON.stringify(tokens)} ${matches.map(([file]) => file).join(", ")}`.trimEnd(),
+      );
+    }
+    console.log(`identity  ${JSON.stringify(identity)} (ESM compatibility has not been verified)`);
+    results.push({ clientRoot, identity, failures: ordered.length });
+    return;
+  }
   if (modules.size === 0) {
     console.error(`No Steam UI modules found under ${join(clientRoot, "steamui")}.`);
     process.exit(2);

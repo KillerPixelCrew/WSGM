@@ -1462,6 +1462,11 @@ several. A unique match on disk proves uniqueness in that bundle, not that its f
 registered or initialized in the current live context. It says nothing about export shapes either,
 which `uniqueFunction` and `exported` resolve in the page.
 
+On an ESM client, the checker follows the hashed script links and reports candidate chunks. A
+chunk match can't establish that Steam exports the required bindings, so the check fails and
+leaves the build out of the supported list. The live bridge can still host gates that use Steam's
+published objects.
+
 ### Checking both Steam channels
 
 WSGM supports Steam's Stable and Beta clients ([decision](decisions.md#steam)). One machine has one
@@ -1504,7 +1509,9 @@ one module in each.
    or because Big Picture is closed), and on retry exhaustion. `--wait <seconds>` re-reads the log
    while patches still retry. The Big Picture-only `steam-ui.pages` and `steam-ui.home-carousel` end
    Disabled while Big Picture is closed, which passes; run it once more with Big Picture up to see
-   them Verified. Repeat it on the other branch when that branch is the one installed.
+   them Verified. Repeat it on the other branch when that branch is the one installed. If WSGM
+   stayed running through the Steam restart, pass the Steam process start time in local time with
+   `--since "YYYY-MM-DD HH:mm:ss"`. Earlier results establish the inventory only.
 
 `eng\verify.ps1` runs step 2 and prints a loud SKIPPED when no Steam client is installed; that is
 not a pass. Any failure on either channel is a defect for the task that found it, never an unrelated

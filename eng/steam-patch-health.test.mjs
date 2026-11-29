@@ -52,6 +52,26 @@ test("verified and disabled patches pass, including held-state suffixes", () => 
   assert.equal(verdict.passed, true);
 });
 
+test("a new Steam run cannot inherit verification from the old run", () => {
+  const earlier = [
+    start(" --shell"),
+    patch("steam-ui.bridge", "Verified"),
+    patch("steam-ui.quick-access", "Verified"),
+    patch("steam-ui.theme-styles", "Disabled"),
+  ];
+  const betaBridge = patch("steam-ui.bridge", "AbsentTarget");
+  const since = betaBridge.slice(0, 23);
+  const session = parseSessions(log(...earlier, betaBridge)).at(-1);
+  const beta = assess(session, since);
+  assert.deepEqual(states(beta), {
+    "steam-ui.bridge": ["AbsentTarget", false],
+    "steam-ui.quick-access": ["Unverified", false],
+    "steam-ui.theme-styles": ["Unverified", false],
+  });
+  assert.equal(beta.passed, false);
+  assert.equal(beta.patches[0].verifiedAt, null);
+});
+
 test("Big Picture-only patches pass Disabled while Big Picture is closed", () => {
   // The page host and Home's carousel exist only in Big Picture's own document. WSGM wants them only
   // while Big Picture is admitted, so on the desktop with Big Picture closed they end Disabled.

@@ -159,6 +159,26 @@ const loadableScripts = (steamui) => {
   return files;
 };
 
+// The ESM client loads its own entry and exact hashed dependency URLs. Old Webpack chunks
+// are still in the installation, so a directory glob would attribute their signatures to Beta.
+const readModuleClient = (steamui, entries) => {
+  const chunks = new Map();
+  const scripts = new Map(entries);
+  for (const [name] of scripts) {
+    const source = readFileSync(join(steamui, name), "utf8");
+    chunks.set(name, source);
+    for (const match of source.matchAll(/["']\.\/([\w~.-]+\.js)\?contenthash=([\w-]+)["']/gu)) {
+      const [, filename, hash] = match;
+      const previous = scripts.get(filename);
+      if (previous && previous !== hash) {
+        throw new Error(`Steam ESM import ${filename} has conflicting hashes.`);
+      }
+      scripts.set(filename, hash);
+    }
+  }
+  return chunks;
+};
+
 /**
  * Every webpack factory the client can load, by module id, as source text, and the client's
  * identity. A factory is a function-valued property with a numeric key; the files are parsed, never
@@ -167,6 +187,19 @@ const loadableScripts = (steamui) => {
  */
 export const readClient = (root) => {
   const steamui = join(root, "steamui");
+  const html = readFileSync(join(steamui, "index.html"), "utf8");
+  const entries = [...html.matchAll(/<script\b[^>]*>/giu)]
+    .map(([tag]) =>
+      /\stype=["']module["']/iu.test(tag)
+        ? tag.match(/\ssrc=["']\/?([\w~.-]+\.js)\?contenthash=([\w-]+)["']/iu)?.slice(1)
+        : null,
+    )
+    .filter(Boolean);
+  if (entries.length > 0) {
+    const chunks = readModuleClient(steamui, entries);
+    return { format: "esm", chunks, entries, identity: readClientIdentity(root) };
+  }
+
   const scripts = loadableScripts(steamui);
   const modules = new Map();
   for (const [file] of scripts) {
@@ -203,7 +236,11 @@ export const readClient = (root) => {
       stack.push(...children(node));
     }
   }
-  return { modules, identity: readClientIdentity(root, scripts.get("sp.js") ?? null) };
+  return {
+    format: "webpack",
+    modules,
+    identity: readClientIdentity(root, scripts.get("sp.js") ?? null),
+  };
 };
 
 /**

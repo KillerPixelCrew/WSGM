@@ -1,7 +1,7 @@
 // Answers "did every Steam UI patch reach Verified in the running WSGM session?" from WSGM's log,
 // without attaching to Steam, its CEF endpoint or WSGM itself.
 //
-//   node eng/check-steam-patch-health.mjs [--log <path>] [--wait <seconds>] [--all-sessions]
+//   node eng/check-steam-patch-health.mjs [--log <path>] [--wait <seconds>] [--since <local timestamp>] [--all-sessions]
 //
 // This is the step after an authorized eng/dev-deploy.ps1, once Steam and Big Picture have fully
 // started. It only reads files: the log (default %LOCALAPPDATA%\WSGM\wsgm.log) and, when present, the
@@ -105,11 +105,18 @@ export const parseSessions = (text) => {
 
 // The verdict for one session: each patch's final state and why it fails, plus every
 // retry-exhaustion warning.
-export const assess = (session) => {
+export const assess = (session, since = null) => {
   const patches = new Map();
   const exhaustion = [];
   const refusals = [];
   for (const entry of session.entries) {
+    if (since !== null && entry.timestamp < since) {
+      const priorPatch = PatchPattern.exec(entry.message);
+      if (priorPatch && !patches.has(priorPatch[1])) {
+        patches.set(priorPatch[1], { id: priorPatch[1], state: "Unverified", verifiedAt: null });
+      }
+      continue;
+    }
     if (SettingsRefusalPattern.test(entry.message)) {
       refusals.push({ line: entry.line, timestamp: entry.timestamp, message: entry.message });
       continue;
@@ -155,14 +162,19 @@ export const assess = (session) => {
 };
 
 // The report lines for one assessed session.
-export const formatReport = (session, verdict) => {
+export const formatReport = (session, verdict, since = null) => {
   const { start } = session;
   const output = [
     `WSGM ${start.version} shell session started ${start.timestamp} (log line ${start.line}, ${start.flags.join(" ")}):`,
   ];
+  if (since !== null) output.push(`Only patch states logged since ${since} count.`);
   const width = Math.max(0, ...verdict.patches.map((patch) => patch.id.length));
   for (const patch of verdict.patches) {
     let text = `${patch.ok ? "ok  " : "FAIL"} ${patch.id.padEnd(width)}  ${patch.state}`;
+    if (patch.state === "Unverified") {
+      output.push(`${text} — no patch state logged since ${since}`);
+      continue;
+    }
     if (!patch.ok) {
       text += ` at ${patch.timestamp}`;
       if (patch.reason) {
@@ -199,7 +211,7 @@ export const formatReport = (session, verdict) => {
 };
 
 const parseArguments = (argv) => {
-  const options = { log: null, wait: 0, allSessions: false };
+  const options = { log: null, wait: 0, since: null, allSessions: false };
   for (let index = 0; index < argv.length; index++) {
     const argument = argv[index];
     if (argument === "--log" && argv[index + 1]) {
@@ -209,13 +221,21 @@ const parseArguments = (argv) => {
       if (!Number.isFinite(options.wait) || options.wait < 0) {
         throw new Error(`--wait takes a number of seconds, not ${argv[index]}.`);
       }
+    } else if (argument === "--since" && argv[index + 1]) {
+      options.since = argv[++index];
+      if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{3})?$/u.test(options.since)) {
+        throw new Error('--since takes a local timestamp such as "2026-11-29 23:35:36".');
+      }
     } else if (argument === "--all-sessions") {
       options.allSessions = true;
     } else {
       throw new Error(
-        `Unknown argument ${argument}. Usage: node eng/check-steam-patch-health.mjs [--log <path>] [--wait <seconds>] [--all-sessions]`,
+        `Unknown argument ${argument}. Usage: node eng/check-steam-patch-health.mjs [--log <path>] [--wait <seconds>] [--since <local timestamp>] [--all-sessions]`,
       );
     }
+  }
+  if (options.since !== null && options.allSessions) {
+    throw new Error("--since checks the newest shell session only; omit --all-sessions.");
   }
   if (!options.log) {
     if (!process.env.LOCALAPPDATA) throw new Error("LOCALAPPDATA is not set; pass --log <path>.");
@@ -243,7 +263,7 @@ const main = async () => {
     log = readLog(options.log);
     sessions = log ? parseSessions(log.text) : [];
     const newest = sessions.at(-1);
-    const verdict = newest ? assess(newest) : null;
+    const verdict = newest ? assess(newest, options.since) : null;
     const settled =
       verdict && (verdict.passed || verdict.exhaustion.length > 0 || verdict.refusals.length > 0);
     if (settled || Date.now() >= deadline) break;
@@ -268,9 +288,9 @@ const main = async () => {
   let failed = 0;
   for (const [index, session] of chosen.entries()) {
     if (index > 0) console.log("");
-    const verdict = assess(session);
+    const verdict = assess(session, options.since);
     if (!verdict.passed) failed++;
-    for (const line of formatReport(session, verdict)) console.log(line);
+    for (const line of formatReport(session, verdict, options.since)) console.log(line);
   }
   if (options.allSessions) {
     console.log("");
