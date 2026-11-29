@@ -78,6 +78,28 @@ public sealed class OverlayLayoutTests
         Assert.Equal(gameMode, desktop, 5);
     }
 
+    [AvaloniaFact]
+    public void AnOpenOverlayResizesAndClearsThePreviousMonitorsScale()
+    {
+        using var fixture = new UiFixture();
+        var window = fixture.Overlay(width: 1920, height: 1200, uiScale: 1.5);
+        var rootScale = UiFixture.Named<LayoutTransformControl>(window, "RootScale");
+        Assert.Equal(1.5, Assert.IsType<ScaleTransform>(rootScale.LayoutTransform).ScaleX);
+
+        var hdmi = new PixelRect(0, 0, 3840, 2160);
+        Assert.True(OverlayPlacement.ApplyDisplaySize(window, rootScale, hdmi, scaling: 2, factor: 1));
+        Assert.Equal(1920, window.Width);
+        Assert.Equal(1080, window.Height);
+        Assert.Equal(1, Assert.IsType<ScaleTransform>(rootScale.LayoutTransform).ScaleX);
+
+        var handheld = new PixelRect(0, 0, 1920, 1200);
+        Assert.True(OverlayPlacement.ApplyDisplaySize(window, rootScale, handheld, scaling: 1, factor: 1.5));
+        Assert.Equal(1920, window.Width);
+        Assert.Equal(1200, window.Height);
+        Assert.Equal(1.5, Assert.IsType<ScaleTransform>(rootScale.LayoutTransform).ScaleX);
+        Assert.False(OverlayPlacement.ApplyDisplaySize(window, rootScale, handheld, scaling: 1, factor: 1.5));
+    }
+
     [AvaloniaTheory]
     [InlineData(980, 640, 1.0)]
     [InlineData(1280, 720, 1.5)]

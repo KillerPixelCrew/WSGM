@@ -30,7 +30,7 @@ public partial class TaskbarWindow : Window
 
     private readonly Action<TaskbarWindow> _dock;
     private readonly PixelPoint? _preferredScreenPoint;
-    private readonly double _uiScale;
+    private readonly Func<string?, double> _uiScale;
     private InputElement? _menuInvoker;
     private IProgramsSource? _programs;
     private readonly OverlaySlide _slide;
@@ -45,16 +45,17 @@ public partial class TaskbarWindow : Window
 
     /// <summary>Creates the taskbar over the open windows and tray icons of <paramref name="switcher" />.</summary>
     /// <param name="switcher">The Open apps state shared with the Overlay's strip.</param>
-    /// <param name="uiScale">The desktop-DPI scale factor for WSGM UI (1.5 for a 150% desktop).</param>
+    /// <param name="uiScale">Resolves the preferred scale for the selected GDI display source.</param>
     /// <param name="preferredScreenPoint">A physical point on the display to cover, or null for the primary one.</param>
     /// <param name="dock">
     ///     Places the opened window; null covers the display with <see cref="Dock" />. Headless captures size the
     ///     window themselves, as they do for <see cref="OverlayWindow" />.
     /// </param>
-    internal TaskbarWindow(AppSwitcherViewModel switcher, double uiScale = 1.0, PixelPoint? preferredScreenPoint = null,
+    internal TaskbarWindow(AppSwitcherViewModel switcher, Func<string?, double>? uiScale = null,
+        PixelPoint? preferredScreenPoint = null,
         Action<TaskbarWindow>? dock = null)
     {
-        _uiScale = uiScale;
+        _uiScale = uiScale ?? (_ => 1.0);
         _dock = dock ?? (static window => window.Dock());
         _preferredScreenPoint = preferredScreenPoint;
         // The strip slides up from below the bottom edge.
@@ -301,9 +302,11 @@ public partial class TaskbarWindow : Window
         ReleaseStartItems();
     }
 
-    /// <summary>Covers the summoning window's display, renders at the desktop's DPI and slides the strip up.</summary>
+    /// <summary>Covers the selected display, slides the strip up and follows display changes while open.</summary>
     internal void Dock()
     {
+        OverlayPlacement.TrackDisplay(this,
+            () => OverlayPlacement.Cover(this, RootScale, _uiScale, _preferredScreenPoint, "Taskbar"));
         if (OverlayPlacement.Cover(this, RootScale, _uiScale, _preferredScreenPoint, "Taskbar") is null)
         {
             return;

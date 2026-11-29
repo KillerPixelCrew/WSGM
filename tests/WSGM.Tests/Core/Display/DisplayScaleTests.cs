@@ -15,6 +15,26 @@ public sealed class DisplayScaleTests
         Assert.Equal(expected, DisplayScale.PickUiScalePercent(current, recommended));
     }
 
+    [Theory]
+    [InlineData(@"\\.\display1", 150u)]
+    [InlineData(@"\\.\DISPLAY2", 100u)]
+    [InlineData(@"\\.\DISPLAY3", null)]
+    [InlineData(@"\\.\DISPLAY4", null)]
+    public void TheUiOnlyUsesTheCoveredDisplaysValidSavedScale(string deviceName, uint? expected)
+    {
+        var config = new AppConfig
+        {
+            SavedDisplayScaleEntries =
+            [
+                new DisplayScaleEntry { DeviceName = @"\\.\DISPLAY1", Percent = 150 },
+                new DisplayScaleEntry { DeviceName = @"\\.\DISPLAY2", Percent = 100 },
+                new DisplayScaleEntry { DeviceName = @"\\.\DISPLAY3", Percent = 900 }
+            ]
+        };
+
+        Assert.Equal(expected, DisplayScale.SavedUiScalePercent(config, deviceName));
+    }
+
     [Fact]
     public void ANewDockDisplayIsNotLoweredWhileAnotherDisplaysRecoverySnapshotSurvives()
     {

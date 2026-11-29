@@ -98,8 +98,8 @@ public sealed partial class OverlayController
     private void OpenTaskbar(nint returnTo)
     {
         PrepareSurfaceOpen(true, returnTo, _bar.LeaseOwner);
-        var taskbar = new TaskbarWindow(_openApps.Open(), UiScale(ExplorerControl.IsDesktopShellRunning()),
-            WindowCenter(_restoreFocusTo));
+        var scaleForDisplay = UiScaleForDisplay(ExplorerControl.IsDesktopShellRunning());
+        var taskbar = new TaskbarWindow(_openApps.Open(), scaleForDisplay, WindowCenter(_restoreFocusTo));
         _bar.Attach(taskbar);
         taskbar.AttachPrograms(_services.Sources.Programs);
         taskbar.WindowPicked += PickWindow;

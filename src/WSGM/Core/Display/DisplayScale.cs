@@ -198,31 +198,36 @@ internal static class DisplayScale
     ///     The display-scale percent WSGM's own UI should render at. Game
     ///     mode forces every display to 100%, which makes DIP-sized WSGM surfaces
     ///     physically tiny on dense handheld panels — so the overlay/taskbar upscale
-    ///     themselves to the user's DESKTOP scaling: the pre-game-mode snapshot when
+    ///     themselves to the covered display's desktop scaling: its pre-game-mode snapshot when
     ///     one exists, otherwise the panel's Windows-recommended scale (the snapshot
     ///     only captures displays that weren't already at 100%). Returns 100 when
     ///     nothing better is known.
     /// </summary>
     /// <param name="config">The configuration holding the pre-game-mode scale snapshot.</param>
+    /// <param name="deviceName">The covered display's current GDI source name.</param>
     /// <returns>UI scale percent, at least 100; valid saved values are bounded to 100–500.</returns>
-    public static uint GetUiScalePercent(AppConfig config)
+    public static uint GetUiScalePercent(AppConfig config, string? deviceName)
     {
+        if (string.IsNullOrEmpty(deviceName))
+        {
+            return 100;
+        }
+
         try
         {
-            var sources = GetActiveSources();
-            foreach (var saved in sources
-                         .Select(source => source.SourceName)
-                         .Select(name => config.SavedDisplayScaleEntries.Find(e =>
-                             string.Equals(e.DeviceName, name, StringComparison.OrdinalIgnoreCase))))
+            var source = GetActiveSources().Find(path =>
+                string.Equals(path.SourceName, deviceName, StringComparison.OrdinalIgnoreCase));
+            if (source is null)
             {
-                if (saved is { Percent: >= 100 and <= 500 })
-                {
-                    return (uint)saved.Percent;
-                }
+                return 100;
             }
 
-            if (sources.Count > 0 &&
-                DisplayScaling.TryReadRange(sources[0].Target, out var current, out var recommended, out _))
+            if (SavedUiScalePercent(config, source.SourceName) is { } saved)
+            {
+                return saved;
+            }
+
+            if (DisplayScaling.TryReadRange(source.Target, out var current, out var recommended, out _))
             {
                 return PickUiScalePercent((uint)current, (uint)recommended);
             }
@@ -233,6 +238,14 @@ internal static class DisplayScale
         }
 
         return 100;
+    }
+
+    /// <summary>Finds a valid saved scale for the covered display only.</summary>
+    internal static uint? SavedUiScalePercent(AppConfig config, string deviceName)
+    {
+        var saved = config.SavedDisplayScaleEntries.Find(entry => entry.Percent is >= 100 and <= 500
+            && string.Equals(entry.DeviceName, deviceName, StringComparison.OrdinalIgnoreCase));
+        return saved is null ? null : (uint)saved.Percent;
     }
 
     /// <summary>

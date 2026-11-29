@@ -469,7 +469,7 @@ public sealed partial class OverlayController : IDisposable
         }
 
         var openStarted = Stopwatch.GetTimestamp();
-        // One process-table scan per open: the view model and the UI scale both need it.
+        // One process-table scan per open: the view model and the DPI policy both need it.
         var explorerRunning = ExplorerControl.IsDesktopShellRunning();
         var vm = new OverlayViewModel
         {
@@ -493,8 +493,8 @@ public sealed partial class OverlayController : IDisposable
         _systemStatus.Start();
         var setupDone = Stopwatch.GetTimestamp();
         var overlay = new OverlayWindow(_store, vm, switcher, _systemStatus, _windowSession,
-            static window => window.Placement.Dock(), UiScale(explorerRunning),
-            WindowCenter(_restoreFocusTo), SteamClient);
+            window => window.Placement.Dock(UiScaleForDisplay(explorerRunning)),
+            preferredScreenPoint: WindowCenter(_restoreFocusTo), steam: SteamClient);
         var status = _systemStatus;
         status.SetHeaderActive(false);
         overlay.Activated += (_, _) => status.SetHeaderActive(!_pollingParked);
@@ -674,8 +674,7 @@ public sealed partial class OverlayController : IDisposable
                 new AppSwitcherViewModel(),
                 status,
                 _windowSession,
-                static window => window.Placement.Dock(),
-                UiScale(ExplorerControl.IsDesktopShellRunning()))
+                static window => window.Placement.Dock())
             {
                 WarmingUp = true,
                 // Far off-screen: the render backend (Skia GPU context, ANGLE device, the
@@ -769,11 +768,11 @@ public sealed partial class OverlayController : IDisposable
     ///     it, so boosting again would double up (device-reported: surfaces rendered
     ///     huge on a 100% desktop when the recommended-scale fallback fired there).
     /// </summary>
-    private double UiScale(bool explorerRunning)
+    private Func<string?, double> UiScaleForDisplay(bool explorerRunning)
     {
         return explorerRunning
-            ? 1.0
-            : DisplayScale.GetUiScalePercent(_config) / 100.0;
+            ? static _ => 1.0
+            : deviceName => DisplayScale.GetUiScalePercent(_config, deviceName) / 100.0;
     }
 
     private bool IsNintendoLayout()
