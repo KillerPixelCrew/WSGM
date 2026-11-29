@@ -20,6 +20,48 @@ const composedAsset = readFileSync(
 );
 const resolver = fragment(composedAsset, "module-resolver.ts");
 
+{
+  const calls = [];
+  const requests = [];
+  const input = {
+    SetSelectedConfigForApp(...args) {
+      calls.push(args);
+      return "native selection";
+    },
+  };
+  const original = input.SetSelectedConfigForApp;
+  const source = gateSource(composedAsset, "consumer/chord-reset.ts");
+  const gate = instantiate(
+    {
+      globalThis: { SteamClient: { Input: input } },
+      request: (...args) => {
+        requests.push(args);
+        return Promise.resolve();
+      },
+      subscribe: (_, publish) => {
+        publish({ active: true });
+        return () => {};
+      },
+    },
+    `${sharedFragments(composedAsset)}\n${source}`,
+    "createWsgmChordReset()",
+  );
+  assert.equal(gate.install().ok, true);
+  const empty = "default://C:/Steam/controller_base/empty.vdf";
+  const chord = "default://C:/Steam/controller_base/chord_neptune.vdf";
+  assert.equal(input.SetSelectedConfigForApp(443510, 15, empty), "native selection");
+  assert.equal(input.SetSelectedConfigForApp(413080, 15, chord), "native selection");
+  assert.equal(input.SetSelectedConfigForApp(443510, 15, chord), "native selection");
+  assert.deepEqual(calls, [
+    [443510, 15, empty],
+    [413080, 15, chord],
+    [443510, 15, chord],
+  ]);
+  assert.deepEqual(requests, [["wsgm.chord-reset", "reset", null]]);
+  assert.equal(gate.remove().ok, true);
+  assert.equal(input.SetSelectedConfigForApp, original);
+}
+
 function fixture() {
   const calls = [];
   const cache = {};

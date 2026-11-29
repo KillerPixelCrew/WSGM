@@ -33,7 +33,7 @@ internal static class SteamChordResetSurface
     public static ISteamUiPatch Patch { get; } = new SteamGatePatch(
         PatchId,
         "wsgmChordReset",
-        "wsgm-chord-reset-v1:steamclient-input-selection",
+        "wsgm-chord-reset-v2:neptune-default-selection",
         "Guide chord reset hook");
 
     /// <summary>Declares the hook's state and its one command.</summary>

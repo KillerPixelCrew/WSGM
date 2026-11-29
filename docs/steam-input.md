@@ -273,16 +273,19 @@ the template itself, so a file the bootstrapper or a client update puts back is 
 `SteamGuideChordMirror` keeps the template equal to the autosave. While the Steam Deck target is
 active and "Keep guide button chord edits" (Device Integration settings, on by default) is on, it
 watches the config tree and mirrors each chord autosave for the Neptune controller into the template
-file with an atomic replace, 150 ms after the write settles. Valve's own file is kept beside it as
-`chord_neptune.vdf.wsgm-original`, and a template that Steam replaced in an update becomes the new
-backup. Turning the setting off, ending the Steam Deck target, disposing the session, uninstall and
-`WSGM.exe --restore-steam-chord-template` all put Valve's file back.
+file with an atomic replace, 150 ms after the write settles. Incomplete autosaves leave the last
+complete template in place. If the template is missing or incomplete, a valid Valve backup can
+restore it. Valve's own file is kept beside it as `chord_neptune.vdf.wsgm-original`, and a template
+that Steam replaced in an update becomes the new backup. Turning the setting off, ending the Steam
+Deck target, disposing the session, uninstall and `WSGM.exe --restore-steam-chord-template` all put
+Valve's file back.
 
 The editor's "Reset to defaults" selects the template through
 `SteamClient.Input.SetSelectedConfigForApp`, which would load the mirror. The `chord-reset.ts`
-fragment wraps that call, and WSGM restores Valve's template before Steam reads it. A reset marker
-beside the backup keeps the autosave that preceded the reset from being mirrored again; only a newer
-autosave is.
+fragment recognizes the default `chord_neptune.vdf` selection for app 443510 and asks WSGM to
+restore Valve's template before Steam's reload. The reset marker survives controller stops and
+starts and keeps the autosave that preceded the reset from being mirrored again. A newer autosave
+can be mirrored.
 
 ## Measured cost
 

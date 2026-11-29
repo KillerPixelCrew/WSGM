@@ -178,11 +178,69 @@ public sealed class SteamGuideChordMirrorTests
         Assert.Contains("\"progenitor\"", rig.Template, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnIncompleteAutosaveCannotReplaceTheWorkingTemplate(bool headerOnly)
+    {
+        using Rig rig = new();
+        rig.WriteAutosave(Autosave(20));
+        using var mirror = rig.Create();
+        mirror.SetSteamDeckTargetActive(true);
+
+        var next = Autosave(21);
+        var incomplete = headerOnly
+            ? next[..next.IndexOf("\"group\"", StringComparison.Ordinal)] + "}"
+            : next[..^1];
+        rig.WriteAutosave(incomplete);
+        mirror.Reconcile();
+
+        Assert.Equal(Mirrored(20), rig.Template);
+
+        rig.WriteAutosave(Autosave(21));
+        mirror.Reconcile();
+
+        Assert.Equal(Mirrored(21), rig.Template);
+    }
+
+    [Fact]
+    public void AQueuedReconcileCannotBringBackTheMirrorAfterItIsDisabled()
+    {
+        using Rig rig = new();
+        rig.WriteAutosave(Autosave(20));
+        using var mirror = rig.Create();
+        mirror.SetSteamDeckTargetActive(true);
+        mirror.SetEnabled(false);
+
+        mirror.Reconcile();
+
+        Assert.Equal(ValveTemplate, rig.Template);
+        Assert.Null(rig.Backup);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnIncompleteTemplateIsRepairedFromTheBackup(bool empty)
+    {
+        using Rig rig = new();
+        rig.WriteAutosave(Autosave(20));
+        using var mirror = rig.Create();
+        mirror.SetSteamDeckTargetActive(true);
+        rig.WriteTemplate(empty ? string.Empty : Autosave(20)[..^1]);
+        rig.WriteAutosave(Autosave(21)[..^1]);
+
+        mirror.Reconcile();
+
+        Assert.Equal(ValveTemplate, rig.Template);
+        Assert.Equal(ValveTemplate, rig.Backup);
+    }
+
     [Fact]
     public void ALayoutThatDoesNotFitValvesFileIsLeftAlone()
     {
         using Rig rig = new();
-        rig.WriteTemplate("\"controller_mappings\"\n{\n\t\"controller_type\"\t\t\"controller_neptune\"\n}\n");
+        rig.WriteTemplate("\"controller_mappings\" { \"controller_type\" \"controller_neptune\" \"group\" { \"id\" \"0\" } }");
         rig.WriteAutosave(Autosave(20));
         using var mirror = rig.Create();
 
@@ -234,6 +292,10 @@ public sealed class SteamGuideChordMirrorTests
 
         // The autosave that preceded the reset must not come back on its own.
         mirror.Reconcile();
+        Assert.Equal(ValveTemplate, rig.Template);
+
+        mirror.SetSteamDeckTargetActive(false);
+        mirror.SetSteamDeckTargetActive(true);
         Assert.Equal(ValveTemplate, rig.Template);
 
         rig.WriteAutosave(Autosave(22));
