@@ -11,6 +11,18 @@ namespace WSGM.Tests.Core;
 public sealed class EmulatorPackagesTests
 {
     [Fact]
+    public void Extract_AllowsRetroArchLzma2Dictionary()
+    {
+        // A single-file 7z archive with the same 256 MiB dictionary property as RetroArch's all-cores build.
+        const string archive = "N3q8ryccAAQYu6Z0HgAAAAAAAABiAAAAAAAAAKoR8YMBABlyZXRyb2FyY2ggZGljdGlvbmFyeSBjaGVjawABBAYAAQkeAAcLAQABISEBIAwaAAgKAbETnJEAAAUBGQwAAAAAAAAAAAAAAAARFwBzAGEAbQBwAGwAZQAuAHQAeAB0AAAAGQQAAAAAFAoBANXzDPMwht0BFQYBACAAAAAAAA==";
+        using var temporary = new TemporaryDirectory();
+        using var stream = new MemoryStream(Convert.FromBase64String(archive));
+        var destination = temporary.GetPath("program");
+        PackageArchive.Extract(stream, destination, CancellationToken.None);
+        Assert.Equal("retroarch dictionary check", File.ReadAllText(Path.Combine(destination, "sample.txt")));
+    }
+
+    [Fact]
     public void Extract_SevenZipCopiesEverySequentialEntry()
     {
         using var temporary = new TemporaryDirectory();
