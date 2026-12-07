@@ -20,6 +20,12 @@ internal static class PackageArchive
 {
     private const int SelfExtractingHeaderLimit = 4 * 1024 * 1024;
 
+    static PackageArchive()
+    {
+        // RetroArch's all-cores package uses a 256 MiB LZMA2 dictionary.
+        DictionarySizeLimits.Lzma2 = 256L * 1024 * 1024;
+    }
+
     /// <summary>Extracts a <c>.zip</c>, <c>.7z</c> or 7-Zip self-extracting <c>.exe</c>.</summary>
     /// <param name="archivePath">The verified archive.</param>
     /// <param name="destination">The private folder to extract into; created when missing.</param>
