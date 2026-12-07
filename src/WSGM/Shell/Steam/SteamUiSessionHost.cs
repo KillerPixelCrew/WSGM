@@ -880,7 +880,11 @@ internal sealed class SteamUiSessionHost : IAsyncDisposable
 
     private void OnArtworkChanged() => QueueSurfacePublication(SteamArtworkBrowserSurface.PatchId);
 
-    private void OnEmulatorsChanged() => QueueSurfacePublication(SteamEmulatorSurface.PatchId);
+    private void OnEmulatorsChanged()
+    {
+        QueueSurfacePublication(SteamEmulatorSurface.ProgressId);
+        QueueSurfacePublication(SteamEmulatorSurface.PatchId);
+    }
 
     private void OnLaunchActionsChanged() => QueueSurfacePublication(SteamLaunchActionsSurface.PatchId);
 
