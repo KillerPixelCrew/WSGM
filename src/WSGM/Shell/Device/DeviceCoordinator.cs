@@ -65,6 +65,10 @@ internal sealed class DeviceCoordinator : IAsyncDisposable
     private readonly ConfigStore _store;
     private readonly SemaphoreSlim _transitionGate = new(1, 1);
     private int _automaticRestartAttempts;
+
+    /// <summary>The retirement a refused start waits on, so one wait serves every refusal of that runtime.</summary>
+    private Task _awaitedRetirement = Task.CompletedTask;
+
     private HandheldDeviceRuntime? _client;
     private AppConfig _config;
     private Task _controllerPublication = Task.CompletedTask;
@@ -119,10 +123,6 @@ internal sealed class DeviceCoordinator : IAsyncDisposable
     private string? _runningApplicationId;
     private string? _runningExecutable;
     private Task _runtimeRetirement = Task.CompletedTask;
-
-    /// <summary>The retirement a refused start waits on, so one wait serves every refusal of that runtime.</summary>
-    private Task _awaitedRetirement = Task.CompletedTask;
-
     private Task? _shutdownTask;
 
     private volatile DeviceCycleState _state = DeviceCycleState.Disabled;
