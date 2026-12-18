@@ -406,8 +406,11 @@ refuses rather than falling back. CEF is still barred from diagnosing packaged g
 `src/WSGM.PackagedLaunch` delivers [#48](https://github.com/KillerPixelCrew/WSGM/issues/48). Steam
 integration for single-player games uses the overlay and input bridge that Moonlighter's attended
 trial established. Controller-only mode switches VIIPER to its Xbox 360 target without custom game
-injection. Valve controller users in Desktop Mode can therefore lack controller support for
-multiplayer games on this route; the maintainer accepts that limitation. Controller-only must not
+injection. Valve controller users could therefore lack controller support for multiplayer games on
+this route, which the maintainer first accepted. After
+[#295](https://github.com/KillerPixelCrew/WSGM/issues/295) (2026-12-18) a controller-only session
+holds the Steam Input lease and WSGM carries external non-Xbox controllers into the Xbox 360 target;
+see [external controllers](packaged-game-launcher.md#external-controllers). Controller-only must not
 silently enable the injection route. Neither mode carries a general anti-cheat compatibility
 guarantee. The choice is per title on the import page, where a multiplayer title reaches the
 injecting route only by an acknowledgement the backend enforces.

@@ -43,8 +43,16 @@ internal sealed class ControllerForwarding
     private readonly Func<ControllerManagementState> _state;
     private readonly UiCaptureState _uiCapture = new();
 
+    /// <summary>Wakes the external drain; the state itself is <see cref="_external" />.</summary>
+    private readonly Channel<bool> _externalChanged = Channel.CreateBounded<bool>(
+        new BoundedChannelOptions(1)
+            { FullMode = BoundedChannelFullMode.DropOldest, AllowSynchronousContinuations = false });
+
     // Set under the gate but read from the plugin's sample callback, which must not take it.
     private volatile bool _closed;
+
+    /// <summary>The bridged external controllers, or null while the bridge carries none. Guarded by the gate.</summary>
+    private CanonicalControllerSample? _external;
     private bool _forwardingBlocked;
     private bool _gameLive;
 
@@ -60,7 +68,11 @@ internal sealed class ControllerForwarding
         _router = router;
         _state = state;
         Drain = DrainSamplesAsync();
+        ExternalDrain = DrainExternalAsync();
     }
+
+    /// <summary>Gets the external drain, which completes once <see cref="Close" /> has run.</summary>
+    internal Task ExternalDrain { get; }
 
     /// <summary>The managed controller as WSGM's own surfaces read it.</summary>
     /// <remarks>
@@ -94,6 +106,92 @@ internal sealed class ControllerForwarding
         {
             // Only the newest full state matters. Observers run on the drain, never the HID reader.
             _samples.Writer.TryWrite(sample);
+        }
+    }
+
+    /// <summary>Records the bridged external controllers and routes them with the handheld's latest sample.</summary>
+    /// <param name="external">The combined external controllers, or null when the bridge stops carrying any.</param>
+    /// <remarks>
+    ///     Never raises <see cref="PhysicalSampleObserved" /> or reaches <see cref="UiPad" />: WSGM's own
+    ///     surfaces already read these pads through SDL, and OEM handling belongs to the handheld alone.
+    ///     Only the newest state matters, so a burst coalesces into one route.
+    /// </remarks>
+    internal void SubmitExternal(CanonicalControllerSample? external)
+    {
+        lock (_gate)
+        {
+            if (_closed)
+            {
+                return;
+            }
+
+            _external = external;
+        }
+
+        _externalChanged.Writer.TryWrite(true);
+    }
+
+    private async Task DrainExternalAsync()
+    {
+        while (await _externalChanged.Reader.WaitToReadAsync().ConfigureAwait(false))
+        {
+            if (!_externalChanged.Reader.TryRead(out _))
+            {
+                continue;
+            }
+
+            try
+            {
+                await RouteExternalAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogRouteFault(ex);
+            }
+        }
+    }
+
+    /// <summary>Publishes the handheld's latest sample joined with the bridged external controllers.</summary>
+    /// <param name="cancellationToken">Cancels the route.</param>
+    /// <returns><see langword="true" /> when the joined sample reached the virtual target.</returns>
+    /// <remarks>
+    ///     Held to the same admission as a synthetic press: nothing reaches the game while WSGM's UI holds
+    ///     the controller, forwarding is blocked or the target is not live. A bridge that stops publishes
+    ///     the handheld's own state once more, so nothing it held stays latched.
+    /// </remarks>
+    internal async Task<bool> RouteExternalAsync(CancellationToken cancellationToken)
+    {
+        await _routeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            CanonicalControllerSample physical;
+            CanonicalButtons synthetic;
+            CanonicalControllerSample? external;
+            lock (_gate)
+            {
+                if (_closed || _state() is not ControllerManagementState.Active || !_gameLive
+                    || _forwardingBlocked || _uiCapture.IsCaptured)
+                {
+                    return false;
+                }
+
+                physical = _lastSample ?? CanonicalControllerSample.Neutral(DateTimeOffset.UtcNow);
+                synthetic = _syntheticButtons;
+                external = _external;
+            }
+
+            var buttons = (FilterOemButtons?.Invoke(physical) ?? physical.Buttons) | synthetic;
+            var sample = physical with { Buttons = buttons };
+            if (external is { } carried)
+            {
+                sample = ExternalControllerSample.Merge(sample, carried);
+            }
+
+            return await _router.RouteAsync(sample, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _routeGate.Release();
         }
     }
 
@@ -145,6 +243,7 @@ internal sealed class ControllerForwarding
         {
             bool toUi;
             CanonicalButtons synthetic;
+            CanonicalControllerSample? external;
             lock (_gate)
             {
                 if (_closed)
@@ -154,6 +253,7 @@ internal sealed class ControllerForwarding
 
                 // Synthetic presses change only under the route gate held here, so this read stays current.
                 synthetic = _syntheticButtons;
+                external = _external;
                 _lastButtons = sample.Buttons;
                 _lastSample = sample;
                 // Forwarding resumes only on a clean boundary: every control the UI used has to be
@@ -171,6 +271,11 @@ internal sealed class ControllerForwarding
             var routed = synthetic is CanonicalButtons.None && buttons == sample.Buttons
                 ? sample
                 : sample with { Buttons = buttons | synthetic };
+            if (external is { } carried)
+            {
+                routed = ExternalControllerSample.Merge(routed, carried);
+            }
+
             return await _router.RouteAsync(routed, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -413,6 +518,10 @@ internal sealed class ControllerForwarding
                 }
 
                 sample = last with { Buttons = last.Buttons | _syntheticButtons };
+                if (_external is { } carried)
+                {
+                    sample = ExternalControllerSample.Merge(sample, carried);
+                }
             }
 
             return await _router.RouteAsync(sample, cancellationToken).ConfigureAwait(false);
@@ -458,6 +567,7 @@ internal sealed class ControllerForwarding
         }
 
         _samples.Writer.TryComplete();
+        _externalChanged.Writer.TryComplete();
     }
 
     /// <summary>Leaves the virtual target neutral under the route gate, so no live sample lands after it.</summary>

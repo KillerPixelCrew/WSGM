@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using SDL;
 using WSGM.Core;
 using static SDL.SDL3;
+using CanonicalButtons = LibHandheld.Contracts.CanonicalButtons;
+using CanonicalControllerSample = LibHandheld.Contracts.CanonicalControllerSample;
 
 namespace WSGM.Input;
 
@@ -18,7 +20,7 @@ internal static unsafe class SdlGamepads
 {
     private static bool _initialized;
     private static bool _failed;
-    private static readonly Dictionary<SDL_JoystickID, (nint Handle, uint DeviceKey)> Pads = new();
+    private static readonly Dictionary<SDL_JoystickID, (nint Handle, uint DeviceKey, bool XInputNative)> Pads = new();
     private static readonly List<PadSnapshot> Snapshot = [];
 
     private static readonly (SDL_GamepadButton Sdl, GamepadButtons Flag)[] ButtonMap =
@@ -50,6 +52,31 @@ internal static unsafe class SdlGamepads
         // Deck mapping; on DS4/DualSense the single pad click lands on TOUCHPAD).
         (SDL_GamepadButton.SDL_GAMEPAD_BUTTON_TOUCHPAD, GamepadButtons.LeftPadPress),
         (SDL_GamepadButton.SDL_GAMEPAD_BUTTON_MISC2, GamepadButtons.RightPadPress)
+    ];
+
+    /// <summary>SDL's buttons in the canonical vocabulary the virtual target is driven with.</summary>
+    /// <remarks>Positional, so a Steam Controller's grips reach the rear paddles the target can carry.</remarks>
+    private static readonly (SDL_GamepadButton Sdl, CanonicalButtons Canonical)[] CanonicalButtonMap =
+    [
+        (SDL_GamepadButton.SDL_GAMEPAD_BUTTON_SOUTH, CanonicalButtons.A),
+        (SDL_GamepadButton.SDL_GAMEPAD_BUTTON_EAST, CanonicalButtons.B),
+        (SDL_GamepadButton.SDL_GAMEPAD_BUTTON_WEST, CanonicalButtons.X),
+        (SDL_GamepadButton.SDL_GAMEPAD_BUTTON_NORTH, CanonicalButtons.Y),
+        (SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_UP, CanonicalButtons.DPadUp),
+        (SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_DOWN, CanonicalButtons.DPadDown),
+        (SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_LEFT, CanonicalButtons.DPadLeft),
+        (SDL_GamepadButton.SDL_GAMEPAD_BUTTON_DPAD_RIGHT, CanonicalButtons.DPadRight),
+        (SDL_GamepadButton.SDL_GAMEPAD_BUTTON_START, CanonicalButtons.Menu),
+        (SDL_GamepadButton.SDL_GAMEPAD_BUTTON_BACK, CanonicalButtons.View),
+        (SDL_GamepadButton.SDL_GAMEPAD_BUTTON_GUIDE, CanonicalButtons.Guide),
+        (SDL_GamepadButton.SDL_GAMEPAD_BUTTON_LEFT_STICK, CanonicalButtons.LeftStick),
+        (SDL_GamepadButton.SDL_GAMEPAD_BUTTON_RIGHT_STICK, CanonicalButtons.RightStick),
+        (SDL_GamepadButton.SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, CanonicalButtons.LeftShoulder),
+        (SDL_GamepadButton.SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, CanonicalButtons.RightShoulder),
+        (SDL_GamepadButton.SDL_GAMEPAD_BUTTON_LEFT_PADDLE1, CanonicalButtons.RearPaddle1),
+        (SDL_GamepadButton.SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1, CanonicalButtons.RearPaddle2),
+        (SDL_GamepadButton.SDL_GAMEPAD_BUTTON_LEFT_PADDLE2, CanonicalButtons.RearPaddle3),
+        (SDL_GamepadButton.SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2, CanonicalButtons.RearPaddle4)
     ];
 
     /// <summary>Initializes SDL's gamepad subsystem on the UI thread once for the process.</summary>
@@ -149,7 +176,7 @@ internal static unsafe class SdlGamepads
             }
         }
 
-        foreach (var (id, (handle, deviceKey)) in Pads)
+        foreach (var (id, (handle, deviceKey, _)) in Pads)
         {
             var pad = (SDL_Gamepad*)handle;
             GamepadButtons current = 0;
@@ -177,6 +204,60 @@ internal static unsafe class SdlGamepads
         return Snapshot;
     }
 
+    /// <summary>
+    ///     Pumps SDL and reads every external pad the bridge carries, combined into one canonical sample.
+    /// </summary>
+    /// <param name="own">The managed pad, which names WSGM's own controllers.</param>
+    /// <param name="timestamp">The timestamp to give the sample.</param>
+    /// <param name="sample">The combined pads; neutral when none is carried.</param>
+    /// <returns>How many pads were carried.</returns>
+    /// <remarks>UI thread only, like every SDL call here. Allocation-free.</remarks>
+    internal static int ReadExternal(ManagedUiPad own, DateTimeOffset timestamp, out CanonicalControllerSample sample)
+    {
+        sample = CanonicalControllerSample.Neutral(timestamp);
+        Update();
+        var carried = 0;
+        foreach (var (_, (handle, deviceKey, xinputNative)) in Pads)
+        {
+            if (!ExternalControllerSample.Bridges(xinputNative, own.IsOwnDevice(deviceKey)))
+            {
+                continue;
+            }
+
+            var pad = (SDL_Gamepad*)handle;
+            CanonicalButtons buttons = 0;
+            foreach (var (sdl, canonical) in CanonicalButtonMap)
+            {
+                if (SDL_GetGamepadButton(pad, sdl))
+                {
+                    buttons |= canonical;
+                }
+            }
+
+            var read = new CanonicalControllerSample
+            {
+                Timestamp = timestamp,
+                Buttons = buttons,
+                LeftStickX = ExternalControllerSample.Stick(
+                    SDL_GetGamepadAxis(pad, SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFTX), false),
+                LeftStickY = ExternalControllerSample.Stick(
+                    SDL_GetGamepadAxis(pad, SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFTY), true),
+                RightStickX = ExternalControllerSample.Stick(
+                    SDL_GetGamepadAxis(pad, SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHTX), false),
+                RightStickY = ExternalControllerSample.Stick(
+                    SDL_GetGamepadAxis(pad, SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHTY), true),
+                LeftTrigger = ExternalControllerSample.Trigger(
+                    SDL_GetGamepadAxis(pad, SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFT_TRIGGER)),
+                RightTrigger = ExternalControllerSample.Trigger(
+                    SDL_GetGamepadAxis(pad, SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHT_TRIGGER))
+            };
+            sample = ExternalControllerSample.Merge(sample, read);
+            carried++;
+        }
+
+        return carried;
+    }
+
     private static void OpenPad(SDL_JoystickID id)
     {
         if (Pads.ContainsKey(id))
@@ -195,9 +276,11 @@ internal static unsafe class SdlGamepads
         // controllers while the managed pad is the UI's source. SDL reports 0 when it cannot tell.
         var vendor = SDL_GetGamepadVendor(pad);
         var product = SDL_GetGamepadProduct(pad);
-        Pads[id] = ((nint)pad, PadSnapshot.DeviceKeyOf(vendor, product));
+        var type = SDL_GetGamepadType(pad);
+        Pads[id] = ((nint)pad, PadSnapshot.DeviceKeyOf(vendor, product),
+            type is SDL_GamepadType.SDL_GAMEPAD_TYPE_XBOX360 or SDL_GamepadType.SDL_GAMEPAD_TYPE_XBOXONE);
         var paddles = SDL_GamepadHasButton(pad, SDL_GamepadButton.SDL_GAMEPAD_BUTTON_LEFT_PADDLE1);
-        Log.Info($"Gamepad added: '{SDL_GetGamepadName(pad)}' type={SDL_GetGamepadType(pad)} "
+        Log.Info($"Gamepad added: '{SDL_GetGamepadName(pad)}' type={type} "
                  + $"vid={vendor:X4} pid={product:X4} paddles={paddles}");
     }
 

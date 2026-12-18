@@ -570,6 +570,48 @@ public sealed class ControllerManagerTests
     }
 
     [Fact]
+    public async Task BridgedExternalControllersJoinTheHandheldOnTheTarget()
+    {
+        Harness harness = new();
+        await using var manager = harness.Manager;
+        await StartActiveAsync(manager);
+        await manager.Forwarding.RouteAsync(Sample(CanonicalButtons.A), CancellationToken.None);
+
+        manager.Forwarding.SubmitExternal(Sample(CanonicalButtons.B) with { RightTrigger = 0.75f });
+        Assert.True(await manager.Forwarding.RouteExternalAsync(CancellationToken.None));
+        Assert.Equal(CanonicalButtons.A | CanonicalButtons.B, harness.Backend.LastPublished?.Buttons);
+        Assert.Equal(0.75f, harness.Backend.LastPublished?.RightTrigger);
+
+        // A handheld sample keeps the external state instead of erasing it.
+        Assert.True(await manager.Forwarding.RouteAsync(Sample(CanonicalButtons.None), CancellationToken.None));
+        Assert.Equal(CanonicalButtons.B, harness.Backend.LastPublished?.Buttons);
+
+        // A bridge that stops leaves nothing it held on the target.
+        manager.Forwarding.SubmitExternal(null);
+        Assert.True(await manager.Forwarding.RouteExternalAsync(CancellationToken.None));
+        Assert.Equal(CanonicalButtons.None, harness.Backend.LastPublished?.Buttons);
+        Assert.Equal(0f, harness.Backend.LastPublished?.RightTrigger);
+        Assert.Equal(default(GamepadButtons), manager.Forwarding.UiPad.Buttons);
+    }
+
+    [Fact]
+    public async Task BridgedExternalControllersStayOutOfTheGameWhileWsgmHoldsTheController()
+    {
+        Harness harness = new();
+        await using var manager = harness.Manager;
+        await StartActiveAsync(manager);
+        await manager.Forwarding.RouteAsync(Sample(CanonicalButtons.None), CancellationToken.None);
+        await manager.Forwarding.ClaimUiAsync("overlay", CancellationToken.None);
+
+        manager.Forwarding.SubmitExternal(Sample(CanonicalButtons.A));
+
+        Assert.False(await manager.Forwarding.RouteExternalAsync(CancellationToken.None));
+        Assert.Equal("publish:1:neutral", harness.Backend.Operations[^1]);
+        // The overlay reads external pads through SDL itself; the managed pad stays the handheld's.
+        Assert.Equal(default(GamepadButtons), manager.Forwarding.UiPad.Buttons);
+    }
+
+    [Fact]
     public async Task CapturedSamplesLeaveTheTargetNeutral()
     {
         Harness harness = new();

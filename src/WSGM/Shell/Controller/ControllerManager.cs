@@ -202,7 +202,8 @@ internal sealed class ControllerManager : IAsyncDisposable
 
             try
             {
-                await Forwarding.Drain.WaitAsync(bounded.Token).ConfigureAwait(false);
+                await Task.WhenAll(Forwarding.Drain, Forwarding.ExternalDrain).WaitAsync(bounded.Token)
+                    .ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (bounded.Token.IsCancellationRequested)
             {

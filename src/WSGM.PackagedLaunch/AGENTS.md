@@ -26,6 +26,9 @@ behavior.
   all further remote work on that process off for the session.
 - A missing or failed overlay bridge must not fall back to direct renderer injection. That is the
   recorded 23:11 configuration: it registered with Steam and produced no overlay and no input.
+- A controller-only session, and only that, holds the Steam Input block lease and wrapper marker
+  for its lifetime, through the resident shim and never by injection, and fails open when it cannot.
+  The overlay route never holds it: its Steam Input arrives through the renderer.
 - `asInvoker` only. Never `requireAdministrator`, never self-elevate, and never compose this with
   `WSGM.Launch --deelevate`: a medium-integrity injector cannot open an elevated game.
 - Every package-lifetime exemption is journalled before it is requested. Windows keeps a package out

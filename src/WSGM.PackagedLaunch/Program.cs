@@ -216,6 +216,12 @@ internal static class Program
             shutdown.Request();
         };
 
+        // Before activation, so Steam's desktop layout never reaches the game's first frames. Disposed when
+        // this method returns, which is after the session, whatever its outcome.
+        using var inputLease = PackagedInputLeasePolicy.HoldsLease(Requested(request.Mode))
+            ? ControllerOnlyInputLease.TryAcquire()
+            : null;
+
         var activation = PackageActivation.Activate(request.Aumid, request.GameArguments);
         PackagedLaunchLog.Info(activation.Detail);
         if (!activation.Succeeded)

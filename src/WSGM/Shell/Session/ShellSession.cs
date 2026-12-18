@@ -88,6 +88,7 @@ public sealed class ShellSession
     private OverlayController? _overlay;
     private PowerButtonSetting? _powerButtonSetting;
     private SettingsActivation? _settingsActivation;
+    private ExternalControllerBridge? _externalControllerBridge;
     private SettingsSurface? _settingsSurface;
 
     // The runtime that owns the one outer deadline, and its deadline token read while the attempt runs.
@@ -767,6 +768,9 @@ public sealed class ShellSession
         // WSGM's own navigation reads the managed controller while management is active and SDL
         // otherwise; the overlay's gamepad poll switches by itself.
         overlay.UseManagedPad(controllers.Controllers.Forwarding.UiPad);
+        // A Steam Controller in a game whose wrapper holds Steam Input away from Steam reaches it only
+        // through the virtual target (docs\packaged-game-launcher.md).
+        _externalControllerBridge = new ExternalControllerBridge(controllers.Controllers);
         _system.FollowControllers(controllers.Controllers);
         return overlay;
     }
@@ -1310,6 +1314,11 @@ public sealed class ShellSession
     private void DisposeUiOwnedSessionResources(ShutdownSteps steps)
     {
         _boot.ReleaseSplash();
+        steps.Step("Disposing the external controller bridge failed", () =>
+        {
+            _externalControllerBridge?.Dispose();
+            _externalControllerBridge = null;
+        });
         _performance.DisposeOverlayBridge(steps);
         _integrations.DisposeOverlaySources(steps);
         _system.DisposeShellServices(steps);

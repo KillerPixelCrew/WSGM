@@ -110,6 +110,48 @@ in the Quick Access rows as an override like any other, and can change it there.
 Switching an imported entry back to the overlay route, or removing its shortcut, takes that profile
 away again.
 
+### External controllers
+
+Steam Input's virtual pads exist only inside a process that carries Steam's renderer.
+`GameOverlayRenderer64.dll` hooks XInput, Windows.Gaming.Input and GameInput there, and Steam lists
+the pads it serves in `config\virtualgamepadinfo.txt` for those hooks. A controller-only game
+carries nothing of Steam, so Steam Input has nothing to give it, and the game's window is not one
+Steam attributes to the shortcut. Steam therefore keeps every controller it reads on the desktop
+layout. A Steam Controller becomes a mouse, other pads add mouse and keyboard input to what the game
+reads, and the shortcut's own Steam Input setting never applies. Turning Steam Input off for the
+shortcut changes nothing for a Steam Controller either: without Steam it has no gamepad interface,
+only its firmware's mouse and keyboard mode. That was
+[#295](https://github.com/KillerPixelCrew/WSGM/issues/295), reported on an Atlas 8 in Game Mode with
+a Steam Controller. The handheld itself was never affected, because the Xbox 360 target is a real
+XInput device.
+
+So a controller-only session takes the controllers from Steam for its whole lifetime. Before
+activation the launcher acquires the same Steam Input block lease and wrapper marker
+`WSGM.Launch --input-lease` holds, through the shim Steam loaded itself and never by injection
+(`Session\ControllerOnlyInputLease.cs`). It releases them when the session ends, whatever the
+outcome, and a launcher Steam kills drops the lease with its pipe. Acquisition fails open: the game
+starts anyway, and the log says to turn on Steam Input Management. The overlay route never holds the
+lease, because there Steam Input reaches the game through the renderer.
+
+With the lease held:
+
+- the handheld reaches the game through the Xbox 360 target, as before;
+- an Xbox pad reaches it directly through XInput or GameInput;
+- every other external controller, a Steam Controller or a PlayStation or generic pad, is carried
+  into the Xbox 360 target by WSGM's external controller bridge
+  (`Shell\Controller\ExternalControllerBridge.cs`). While the wrapper marker exists and controller
+  management is Active, the bridge reads those pads through WSGM's one SDL pump, whose HIDAPI driver
+  reads a Steam Controller as a gamepad, and joins them to the handheld's sample: buttons held on
+  either, each stick and trigger from whichever is further from rest. It stays out of the game while
+  a WSGM surface holds the controller, and publishes the handheld's own state again when it stops.
+  Xbox pads and WSGM's own controllers are never carried, so nothing is pressed twice;
+- the OEM Steam menu and Quick Access buttons open Steam's surfaces through Big Picture's shortcuts,
+  as they do under any wrapper lease, because Steam no longer reads the virtual pad.
+
+The bridge needs a driven target, so with Device Integration or controller management off a Steam
+Controller still has no route into a controller-only game. A Steam Controller's touchpads and gyro
+are not carried, because the Xbox 360 target has neither. Rumble stays on the handheld.
+
 ## Following another launcher's game
 
 The Game Library also points titles that start through Epic Games, GOG Galaxy, Ubisoft Connect,
