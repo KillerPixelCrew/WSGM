@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using SteamUiToolkit;
 using WSGM.Core;
+using WSGM.Interop;
 using OemControlDescriptor = LibHandheld.Contracts.OemControlDescriptor;
 using OemControlEdge = LibHandheld.Contracts.OemControlEdge;
 using OemControlEvent = LibHandheld.Contracts.OemControlEvent;
@@ -29,8 +30,16 @@ namespace WSGM.Shell;
 ///         The long press acts while the button is still held. The short press acts on release: suspending
 ///         with the button down made Windows offer its own slide-to-shut-down after the wake (Atlas 8,
 ///         2026-11-01). A press while the display is off, or within the settle time after a wake, belongs to
-///         the wake and does nothing. Edges arrive on the device's reader threads; every decision is taken
+///         the wake and runs no action. Edges arrive on the device's reader threads; every decision is taken
 ///         under one lock and the actions run on the thread pool.
+///     </para>
+///     <para>
+///         Windows' own action is Do nothing during the takeover and its Button Converter drops quick taps,
+///         so a press on a dark display lights it here instead of relying on Windows (#294). A press after
+///         WSGM requested standby (<see cref="NoteStandbyRequested" />) also counts as a wake until the
+///         display or a resume is seen: Modern Standby can freeze WSGM before the display-off notification
+///         is handled, and on the wake the waking press can be read before that notification, which
+///         re-entered standby (#294).
 ///     </para>
 /// </remarks>
 internal sealed class PowerButtonCoordinator : IDisposable
@@ -43,6 +52,9 @@ internal sealed class PowerButtonCoordinator : IDisposable
 
     private readonly ConfigStore _store;
     private readonly Action<ConfigStore> _restoreTakeover;
+    private readonly Func<ConfigStore, bool> _takeOver;
+    private readonly Func<ConfigStore, bool> _giveBack;
+    private readonly Func<bool> _wakeDisplay;
     private readonly Lock _gate = new();
     private readonly Timer _longTimer;
     private readonly CancellationTokenSource _lifetime = new();
@@ -54,19 +66,29 @@ internal sealed class PowerButtonCoordinator : IDisposable
     private bool _longFired;
     private bool _ignoreHeld;
     private bool _displayOff;
+    private bool _standbyRequested;
     private long _settleUntil;
     private bool _steamResumePending;
     private bool _shortPressRunning;
     private bool _takenOver;
     private bool _disposed;
     private Task _work = Task.CompletedTask;
+    private Task _shortPressTask = Task.CompletedTask;
 
     /// <param name="store">The configuration Windows' original handling is saved to.</param>
     /// <param name="restoreTakeover">Restores Windows' handling, or null for the native implementation.</param>
-    internal PowerButtonCoordinator(ConfigStore store, Action<ConfigStore>? restoreTakeover = null)
+    /// <param name="wakeDisplay">Lights a dark display, or null for an injected empty mouse move.</param>
+    /// <param name="takeOver">Switches Windows' handling off, or null for the native implementation.</param>
+    /// <param name="giveBack">Gives the button back to Windows, or null for the native implementation.</param>
+    internal PowerButtonCoordinator(ConfigStore store, Action<ConfigStore>? restoreTakeover = null,
+        Func<bool>? wakeDisplay = null, Func<ConfigStore, bool>? takeOver = null,
+        Func<ConfigStore, bool>? giveBack = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _restoreTakeover = restoreTakeover ?? PowerButtonTakeover.RestoreBestEffort;
+        _takeOver = takeOver ?? PowerButtonTakeover.TakeOver;
+        _giveBack = giveBack ?? PowerButtonTakeover.Restore;
+        _wakeDisplay = wakeDisplay ?? MouseInput.NudgeIdle;
         _longTimer = new Timer(_ => OnLongPress(), null, Timeout.Infinite, Timeout.Infinite);
 
         // A takeover left by a crash is undone until this session can read the button again.
@@ -74,6 +96,18 @@ internal sealed class PowerButtonCoordinator : IDisposable
     }
 
     /// <summary>Completes when queued takeover, restore and action work has finished.</summary>
+    /// <summary>The short-press action started last, complete once its running state has cleared.</summary>
+    internal Task ShortPressCompletion
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _shortPressTask;
+            }
+        }
+    }
+
     internal Task Completion
     {
         get
@@ -177,6 +211,22 @@ internal sealed class PowerButtonCoordinator : IDisposable
         }
     }
 
+    /// <summary>Records that WSGM is about to request standby, or that the request was refused.</summary>
+    /// <param name="requested">Whether a standby request is outstanding.</param>
+    /// <remarks>
+    ///     Modern Standby can freeze WSGM before the display-off notification is handled. On the wake the
+    ///     waking press can then be read before that notification and would run the short-press action,
+    ///     re-entering standby (#294). Until the display or a resume is seen, or one press answered it, the
+    ///     next press therefore belongs to the wake.
+    /// </remarks>
+    internal void NoteStandbyRequested(bool requested)
+    {
+        lock (_gate)
+        {
+            _standbyRequested = requested;
+        }
+    }
+
     /// <summary>Records a system resume and tells Steam about it when its suspend screen preceded the sleep.</summary>
     internal void NoteResume()
     {
@@ -185,6 +235,7 @@ internal sealed class PowerButtonCoordinator : IDisposable
         {
             SettleUnderGate();
             ResetPressUnderGate();
+            _standbyRequested = false;
             if (!_steamResumePending || _disposed)
             {
                 return;
@@ -215,7 +266,7 @@ internal sealed class PowerButtonCoordinator : IDisposable
     /// <summary>Raised on a worker thread when <see cref="Active" /> changes.</summary>
     internal event Action? ActiveChanged;
 
-    private void OnControls(IReadOnlyList<OemControlDescriptor> controls)
+    internal void OnControls(IReadOnlyList<OemControlDescriptor> controls)
     {
         lock (_gate)
         {
@@ -236,7 +287,7 @@ internal sealed class PowerButtonCoordinator : IDisposable
                 _takenOver = true;
                 Enqueue("take the power button over", () =>
                 {
-                    PowerButtonTakeover.TakeOver(_store);
+                    _takeOver(_store);
                     ActiveChanged?.Invoke();
                 });
             }
@@ -248,8 +299,9 @@ internal sealed class PowerButtonCoordinator : IDisposable
         }
     }
 
-    private void OnEvent(OemControlEvent input)
+    internal void OnEvent(OemControlEvent input)
     {
+        var wakeDisplay = false;
         lock (_gate)
         {
             if (_disposed || _controlId is null || !string.Equals(input.ControlId, _controlId, StringComparison.Ordinal))
@@ -266,63 +318,93 @@ internal sealed class PowerButtonCoordinator : IDisposable
 
                 _heldPress = input.DeduplicationId;
                 _longFired = false;
-                // A press that wakes the display, or comes right after a wake, belongs to that wake.
-                _ignoreHeld = _displayOff || Environment.TickCount64 < _settleUntil;
-                if (_ignoreHeld)
+                // A press while a short press is still being handled never starts another action, even
+                // when that action completes before the release. A press that wakes the display, follows
+                // WSGM's own standby request before the wake was seen, or comes right after a
+                // wake, belongs to that wake.
+                var running = _shortPressRunning;
+                wakeDisplay = _displayOff || (_standbyRequested && !running);
+                _ignoreHeld = running || wakeDisplay || Environment.TickCount64 < _settleUntil;
+                if (!running)
                 {
-                    Log.Info("Power button: press ignored, it is part of a wake.");
+                    // One press answers a standby request whose display-off may never be reported.
+                    _standbyRequested = false;
+                }
+
+                if (!_ignoreHeld)
+                {
+                    _longTimer.Change(LongPress, Timeout.InfiniteTimeSpan);
                     return;
                 }
 
-                _longTimer.Change(LongPress, Timeout.InfiniteTimeSpan);
-                return;
-            }
-
-            if (!string.Equals(_heldPress, input.DeduplicationId, StringComparison.Ordinal))
-            {
-                return;
-            }
-
-            _longTimer.Change(Timeout.Infinite, Timeout.Infinite);
-            var acted = _longFired || _ignoreHeld;
-            _heldPress = null;
-            if (acted || _shortPressRunning)
-            {
-                return;
-            }
-
-            var services = _services;
-            var shortPress = _shortPress;
-            if (services is null)
-            {
-                return;
-            }
-
-            _shortPressRunning = true;
-            Run("handle a short press", async token =>
-            {
-                try
+                if (wakeDisplay)
                 {
-                    // The desktop menu consumes a short press; Game Mode always goes through Steam suspend.
-                    if (!services.InGameMode()
-                        && await services.CloseDesktopPowerMenuAsync(token).ConfigureAwait(false))
-                    {
-                        Log.Info("Power button: short press closed the power menu.");
-                        return true;
-                    }
+                    Log.Info("Power button: press ignored, it is part of a wake; lighting the display.");
+                }
+                else if (!running)
+                {
+                    Log.Info("Power button: press ignored, it is part of a wake.");
+                }
+            }
+            else
+            {
+                ReleaseUnderGate(input);
+            }
+        }
 
-                    await RunShortPressAsync(services, shortPress, token).ConfigureAwait(false);
+        // Windows' action is Do nothing during the takeover, so the press that wakes the display is ours to act on.
+        if (wakeDisplay && !_wakeDisplay())
+        {
+            Log.Warn("Power button: the display could not be lit.");
+        }
+    }
+
+    private void ReleaseUnderGate(OemControlEvent input)
+    {
+        if (!string.Equals(_heldPress, input.DeduplicationId, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _longTimer.Change(Timeout.Infinite, Timeout.Infinite);
+        var acted = _longFired || _ignoreHeld;
+        _heldPress = null;
+        if (acted || _shortPressRunning)
+        {
+            return;
+        }
+
+        var services = _services;
+        var shortPress = _shortPress;
+        if (services is null)
+        {
+            return;
+        }
+
+        _shortPressRunning = true;
+        _shortPressTask = Run("handle a short press", async token =>
+        {
+            try
+            {
+                // The desktop menu consumes a short press; Game Mode always goes through Steam suspend.
+                if (!services.InGameMode()
+                    && await services.CloseDesktopPowerMenuAsync(token).ConfigureAwait(false))
+                {
+                    Log.Info("Power button: short press closed the power menu.");
                     return true;
                 }
-                finally
+
+                await RunShortPressAsync(services, shortPress, token).ConfigureAwait(false);
+                return true;
+            }
+            finally
+            {
+                lock (_gate)
                 {
-                    lock (_gate)
-                    {
-                        _shortPressRunning = false;
-                    }
+                    _shortPressRunning = false;
                 }
-            });
-        }
+            }
+        });
     }
 
     private void OnLongPress()
@@ -451,16 +533,18 @@ internal sealed class PowerButtonCoordinator : IDisposable
         });
     }
 
-    private void Run(string operation, Func<CancellationToken, Task<bool>> action)
+    private Task Run(string operation, Func<CancellationToken, Task<bool>> action)
     {
         var token = _lifetime.Token;
-        Log.Observe(Task.Run(async () =>
+        var task = Task.Run(async () =>
         {
             if (!await action(token).ConfigureAwait(false))
             {
                 Log.Warn($"Power button: could not {operation}.");
             }
-        }, token), $"Power button: {operation}");
+        }, token);
+        Log.Observe(task, $"Power button: {operation}");
+        return task;
     }
 
     private void Enqueue(string operation, Action work)
@@ -493,7 +577,7 @@ internal sealed class PowerButtonCoordinator : IDisposable
         Log.Info($"Power button: Windows handles it again, because {reason}.");
         Enqueue("give the power button back", () =>
         {
-            PowerButtonTakeover.Restore(_store);
+            _giveBack(_store);
             ActiveChanged?.Invoke();
         });
     }

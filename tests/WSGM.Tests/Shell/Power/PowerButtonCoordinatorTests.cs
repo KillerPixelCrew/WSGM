@@ -1,3 +1,5 @@
+using LibHandheld.Contracts;
+using LibHandheld.Internal.Capabilities;
 using SteamUiToolkit;
 using WSGM.Core;
 using WSGM.Shell;
@@ -114,10 +116,158 @@ public sealed class PowerButtonCoordinatorTests
         Assert.Empty(calls);
     }
 
+    [Fact]
+    public async Task APressAfterWsgmRequestedStandbyOnlyLightsTheDisplayAndTheNextPressActs()
+    {
+        using var directory = new TemporaryDirectory();
+        var wakes = 0;
+        using var button = Create(directory, () => Interlocked.Increment(ref wakes) > 0);
+        var standby = Standby(button);
+        button.NoteStandbyRequested(true);
+
+        Click(button, "wake");
+        Assert.Equal(1, Volatile.Read(ref wakes));
+        Assert.Equal(0, standby.Calls);
+
+        Click(button, "next");
+        await standby.Entered.Task.WaitAsync(AsyncConditions.TimeLimit);
+        Assert.Equal(1, standby.Calls);
+        Assert.Equal(1, Volatile.Read(ref wakes));
+    }
+
+    [Fact]
+    public void AResumeClearsTheStandbyRequestSoTheSettlingPressDoesNotLightTheDisplay()
+    {
+        using var directory = new TemporaryDirectory();
+        var wakes = 0;
+        using var button = Create(directory, () => Interlocked.Increment(ref wakes) > 0);
+        var standby = Standby(button);
+        button.NoteStandbyRequested(true);
+        button.NoteResume();
+
+        Click(button, "settling");
+        Assert.Equal(0, Volatile.Read(ref wakes));
+        Assert.Equal(0, standby.Calls);
+    }
+
+    [Fact]
+    public void APressOnADarkDisplayLightsItAndRunsNoAction()
+    {
+        using var directory = new TemporaryDirectory();
+        var wakes = 0;
+        using var button = Create(directory, () => Interlocked.Increment(ref wakes) > 0);
+        var standby = Standby(button);
+        button.NoteDisplay(off: true);
+
+        Press(button, "dark");
+        Assert.Equal(1, Volatile.Read(ref wakes));
+        Release(button, "dark");
+        Assert.Equal(1, Volatile.Read(ref wakes));
+        Assert.Equal(0, standby.Calls);
+    }
+
+    [Fact]
+    public void APressWithinTheSettleTimeAfterAWakeNeitherLightsTheDisplayNorActs()
+    {
+        using var directory = new TemporaryDirectory();
+        var wakes = 0;
+        using var button = Create(directory, () => Interlocked.Increment(ref wakes) > 0);
+        var standby = Standby(button);
+        button.NoteDisplay(off: true);
+        button.NoteDisplay(off: false);
+
+        Click(button, "settling");
+        Assert.Equal(0, Volatile.Read(ref wakes));
+        Assert.Equal(0, standby.Calls);
+    }
+
+    [Fact]
+    public async Task APressThatStartsWhileAShortPressRunsNeverActsEvenWhenReleasedAfterIt()
+    {
+        using var directory = new TemporaryDirectory();
+        var wakes = 0;
+        using var button = Create(directory, () => Interlocked.Increment(ref wakes) > 0);
+        // Not asynchronous: completing it finishes the running short press inline.
+        TaskCompletionSource<bool> gate = new();
+        var standby = Standby(button, () => gate.Task);
+
+        Click(button, "first");
+        await standby.Entered.Task.WaitAsync(AsyncConditions.TimeLimit);
+        Click(button, "during");
+        Press(button, "overlapping");
+        gate.SetResult(true);
+        Release(button, "overlapping");
+        Assert.Equal(1, standby.Calls);
+        Assert.Equal(0, Volatile.Read(ref wakes));
+        await button.ShortPressCompletion.WaitAsync(AsyncConditions.TimeLimit);
+
+        Click(button, "after");
+        await AsyncConditions.WaitForAsync(() => standby.Calls >= 2);
+        Assert.Equal(2, standby.Calls);
+    }
+
     private static PowerButtonCoordinator Create(TemporaryDirectory directory)
     {
         return new PowerButtonCoordinator(new ConfigStore(new UserDataContext(directory.Root,
             "WSGM.Tests." + Guid.NewGuid().ToString("N"))), restoreTakeover: _ => { });
+    }
+
+    /// <summary>A coordinator following a device that publishes one power button, with Windows left untouched.</summary>
+    private static PowerButtonCoordinator Create(TemporaryDirectory directory, Func<bool> wakeDisplay)
+    {
+        var button = new PowerButtonCoordinator(new ConfigStore(new UserDataContext(directory.Root,
+                "WSGM.Tests." + Guid.NewGuid().ToString("N"))), restoreTakeover: _ => { }, wakeDisplay,
+            takeOver: _ => true, giveBack: _ => true);
+        button.OnControls([CapabilityDescriptors.OemControl("power", "Power", OemControlPlacement.Power)]);
+        return button;
+    }
+
+    /// <summary>Configures the desktop Sleep action and counts the standby requests it makes.</summary>
+    private static StandbyProbe Standby(PowerButtonCoordinator button, Func<Task<bool>>? enter = null)
+    {
+        StandbyProbe probe = new();
+        button.UpdateConfiguration(PowerButtonShortPress.Sleep);
+        button.ConfigureActions(Services(gameMode: false, []) with
+        {
+            EnterStandbyAsync = () =>
+            {
+                probe.Enter();
+                return enter?.Invoke() ?? Task.FromResult(true);
+            }
+        });
+        return probe;
+    }
+
+    private static void Click(PowerButtonCoordinator button, string press)
+    {
+        Press(button, press);
+        Release(button, press);
+    }
+
+    private static void Press(PowerButtonCoordinator button, string press)
+    {
+        button.OnEvent(new OemControlEvent("power", OemPressKind.Short, DateTimeOffset.UtcNow, press,
+            OemControlEdge.Pressed));
+    }
+
+    private static void Release(PowerButtonCoordinator button, string press)
+    {
+        button.OnEvent(new OemControlEvent("power", OemPressKind.Short, DateTimeOffset.UtcNow, press,
+            OemControlEdge.Released));
+    }
+
+    private sealed class StandbyProbe
+    {
+        private int _calls;
+
+        internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal int Calls => Volatile.Read(ref _calls);
+
+        internal void Enter()
+        {
+            Interlocked.Increment(ref _calls);
+            Entered.TrySetResult();
+        }
     }
 
     private static PowerButtonServices Services(bool gameMode, List<string> calls)
