@@ -645,9 +645,13 @@ writes every saved value once and keeps the record when any step fails.
 
 A hold of one second opens the power menu while the button is still down. A shorter press acts on
 release, because suspending with the button held left Windows thinking it was held through the sleep
-and it offered slide-to-shut-down after the wake. A press while the display is off, or within 1.5 s
-of the display lighting or the system resuming, belongs to that wake and does nothing. A short press
-on the desktop while the overlay's power menu is open closes the menu.
+and it offered slide-to-shut-down after the wake. A press on a dark display, or after WSGM requested
+standby and before it saw the display go off or the system resume, turns the display on and runs no
+action. Windows' own action is Do nothing during the takeover, and Modern Standby can freeze WSGM
+before it handles the display-off notification, so the waking press may arrive first (#294). A press
+within 1.5 s of the display lighting or the system resuming also belongs to that wake and does
+nothing. A press that starts while a short press is still being handled never runs another action. A
+short press on the desktop while the overlay's power menu is open closes the menu.
 
 On a supported device, a Game Mode short press always runs Steam's suspend flow before standby,
 regardless of the desktop choice. Repeated presses during preparation cannot skip the animation. The
@@ -692,6 +696,7 @@ Steam cannot be reached the hold opens the overlay's power menu instead. The too
 | `Power button: Windows handles it again, because â€¦` / `â€¦ handling restored.`  | Takeover ending, and restored.          |
 | `Power button: short press, <choice>.` / `long press, â€¦`                        | A press and what it did.                |
 | `Power button: press ignored, it is part of a wake.`                              | The wake guard.                         |
+| `Power button: press ignored, it is part of a wake; lighting the display.`        | The wake guard lit a dark display.      |
 | `Power button: Steam's suspend screen did not run (<result>); sleeping directly.` | Steam suspend fell back to plain Sleep. |
 | `Power: standby (Modern Standby)`                                                 | Standby entered through the display.    |
 

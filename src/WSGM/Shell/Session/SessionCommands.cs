@@ -149,16 +149,32 @@ internal sealed class SessionCommands(
 
     private async Task<bool> EnterStandbyAsync()
     {
+        // The power button must read the press that wakes this standby as a wake, even when Windows
+        // freezes WSGM before the display-off notification arrives (#294).
+        var button = integrations.Device?.PowerButton;
         if (!PowerActions.UsesModernStandby)
         {
-            return PowerActions.EnterStandby();
+            button?.NoteStandbyRequested(true);
+            if (PowerActions.EnterStandby())
+            {
+                return true;
+            }
+
+            button?.NoteStandbyRequested(false);
+            return false;
         }
 
         devicePower.QueueDisplaySleep(sleeping: true, modernStandby: true);
         await devicePower.Work.ConfigureAwait(false);
-        if (!state.ShutdownRequested && PowerActions.EnterStandby())
+        if (!state.ShutdownRequested)
         {
-            return true;
+            button?.NoteStandbyRequested(true);
+            if (PowerActions.EnterStandby())
+            {
+                return true;
+            }
+
+            button?.NoteStandbyRequested(false);
         }
 
         devicePower.QueueDisplaySleep(sleeping: false, modernStandby: true);
