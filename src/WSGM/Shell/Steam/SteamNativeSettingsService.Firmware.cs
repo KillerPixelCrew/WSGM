@@ -46,7 +46,8 @@ internal sealed partial class SteamNativeSettingsService
                     $"{state.Status.Name} {state.Status.Latest.Version}", Text: description));
             }
 
-            if (state.Status.Note is { } note)
+            // An Unknown state's detail already is its note.
+            if (state.Status.Note is { } note && state.Stage != HandheldFirmwareStage.Unknown)
             {
                 rows.Add(new SteamSettingsRow("firmware.note:" + id, SteamSettingsRowKind.Note, "Before updating", Text: note));
             }
