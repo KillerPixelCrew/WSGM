@@ -11,6 +11,10 @@ updates:
     groups:
       nuget-minor-patch:
         update-types: ["minor", "patch"]
+    ignore:
+      # Avalonia.Headless.XUnit 12.2.2 requires xunit.v3 below 4.0; lift this when it supports 4.
+      - dependency-name: "xunit.v3"
+        versions: [">= 4.0.0"]
 
   - package-ecosystem: "npm"
     directory: "/"

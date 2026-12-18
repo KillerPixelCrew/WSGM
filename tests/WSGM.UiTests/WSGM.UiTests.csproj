@@ -16,7 +16,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0"/>
-    <!-- Avalonia.Headless.XUnit 12.1.6 uses the xUnit v3 3.2.2 discovery API. -->
+    <!-- Avalonia.Headless.XUnit 12.2.2 still requires xunit.v3 below 4.0. -->
     <PackageReference Include="xunit.v3" Version="3.2.2"/>
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" PrivateAssets="all"/>
     <PackageReference Include="Avalonia.Headless.XUnit" Version="12.2.2"/>
