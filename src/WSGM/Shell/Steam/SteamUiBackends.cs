@@ -131,6 +131,9 @@ internal sealed record SteamUiBackends
     /// <summary>The GPU driver update workflow shared with Device > GPU in the Overlay.</summary>
     internal GpuDriverUpdateService? DriverUpdates { get; init; }
 
+    /// <summary>The handheld firmware updater shared with the overlay, or null without a live session.</summary>
+    internal HandheldFirmwareService? FirmwareUpdates { get; init; }
+
     /// <summary>Sound-pack assets published through the shared playback override gate, or null.</summary>
     internal SoundPackService? Sounds { get; init; }
 }

@@ -114,6 +114,10 @@
   <ItemGroup>
     <None Include="..\..\external\inpout\*" Link="Resources\InpOut\%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
+    <!-- JieLi's controller upgrade engine sits beside the executable, where LibHandheld's Acer
+         firmware flash loads it; external/jieli/jieli.lock.json pins its source and hash. -->
+    <None Include="..\..\external\jieli\JL_upgradeUtility_x64.dll" Link="JL_upgradeUtility_x64.dll"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
     <!-- Plugins are loaded dynamically; the shared SDK preserves type identity
          without making the installed package a production project reference. -->
     <ProjectReference Include="..\Avalonia.LiveBackdrop\Avalonia.LiveBackdrop.csproj"/>

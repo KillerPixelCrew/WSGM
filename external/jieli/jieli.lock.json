@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "component": {
+    "id": "jieli-upgrade-utility",
+    "version": "Predator Sense for Handheld 1.0.1563.0",
+    "file": "JL_upgradeUtility_x64.dll",
+    "sha256": "85ADBB00BC4B7E46C8640741A19CFF410F96768ACB08419D848AE18D32F40101",
+    "source": "ULICTekInc.PredatorSenseforHandHeld_1.0.1563.0_x64__nt9dgb7efx6bt\Handheld.Desktop\Assets\RefDlls\JL_upgradeUtility_x64.dll",
+    "license": "Proprietary (JieLi Technology), redistributed by maintainer decision 2026-12-18",
+    "notes": [
+      "JieLi's closed firmware upgrade engine for the Acer Atlas controllers; unsigned, no version resource.",
+      "Imports only KERNEL32 and ADVAPI32. Loaded only for a user-confirmed controller flash (LibHandheld AcerJieLiDfu).",
+      "Update only from a newer official Predator Sense package and record the new hash here."
+    ]
+  }
+}

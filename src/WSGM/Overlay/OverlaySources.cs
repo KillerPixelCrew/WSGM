@@ -32,6 +32,7 @@ namespace WSGM.Overlay;
 ///     outside a resident session with a graphics owner, and in overlay-test, which must not write drivers.
 /// </param>
 /// <param name="DriverUpdates">The shared GPU updater, or null in the isolated overlay test.</param>
+/// <param name="FirmwareUpdates">The shared handheld firmware updater, or null in the isolated overlay test.</param>
 internal sealed record OverlaySources(
     IDeviceOverlaySource? Device = null,
     PerformanceOverlayBridge? Performance = null,
@@ -58,4 +59,5 @@ internal sealed record OverlaySources(
     NativeQamHybridCoreService? HybridCores = null,
     IHotkeysSource? Hotkeys = null,
     ScaledResolutionService? ScaledResolutions = null,
-    IGpuDriverUpdateSource? DriverUpdates = null);
+    IGpuDriverUpdateSource? DriverUpdates = null,
+    IHandheldFirmwareSource? FirmwareUpdates = null);

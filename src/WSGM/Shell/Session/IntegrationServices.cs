@@ -50,8 +50,12 @@ internal sealed class IntegrationServices
     /// <summary>The session's graphics-driver updater, independent of the device integration switch.</summary>
     internal GpuDriverUpdateService? DriverUpdates { get; private set; }
 
+    /// <summary>The handheld firmware updater, created with the GPU driver updater.</summary>
+    internal HandheldFirmwareService? FirmwareUpdates { get; private set; }
+
     internal void StartDriverUpdates(Func<bool?> gameRunning)
     {
+        FirmwareUpdates = new HandheldFirmwareService(() => Device, gameRunning, action => Dispatcher.UIThread.Post(action));
         DriverUpdates = new GpuDriverUpdateService(_state.Store, gameRunning,
             adapter => Device?.DeviceDefinition?.GraphicsDriverUpdateRestriction?.ReasonFor(adapter.HardwareId), action => Dispatcher.UIThread.Post(action),
             async (vendor, updating, token) =>
@@ -430,6 +434,7 @@ internal sealed class IntegrationServices
     internal void CloseAdmission(ShutdownSteps steps)
     {
         steps.Step("Closing GPU update admission failed", () => DriverUpdates?.CloseAdmission());
+        steps.Step("Closing firmware update admission failed", () => FirmwareUpdates?.CloseAdmission());
         steps.Step("Closing device admission failed", () => Device?.CloseAdmission());
         steps.Step("Closing common plugin admission failed", () => CommonPlugins?.CloseAdmission());
         steps.Step("Closing GPU driver admission failed", () => BuiltinGpu?.CloseAdmission());
@@ -469,6 +474,12 @@ internal sealed class IntegrationServices
         if (DriverUpdates is { } updates)
         {
             await steps.StepAsync("GPU driver updater cleanup failed", () => updates.DisposeAsync().AsTask())
+                .ConfigureAwait(false);
+        }
+
+        if (FirmwareUpdates is { } firmware)
+        {
+            await steps.StepAsync("Firmware updater cleanup failed", () => firmware.DisposeAsync().AsTask())
                 .ConfigureAwait(false);
         }
 

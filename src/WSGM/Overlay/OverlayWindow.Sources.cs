@@ -40,6 +40,18 @@ public partial class OverlayWindow
             Closed += (_, _) => driverUpdates.Changed -= ShowAnnouncement;
             ShowAnnouncement();
         }
+        if (sources.FirmwareUpdates is { } firmwareUpdates)
+        {
+            _rows.Views[DevicePages.FirmwareUpdatesId] = () =>
+            {
+                var view = new FirmwareUpdatesView();
+                view.Attach(firmwareUpdates);
+                view.AttachedToVisualTree += (_, _) => view.Attach(firmwareUpdates);
+                view.DetachedFromVisualTree += (_, _) => view.Attach(null);
+                return view;
+            };
+        }
+
         AttachGraphicsSource(sources.Graphics);
         DevicePage.AttachPrerequisites(sources.DevicePrerequisites);
         AttachCommonPlugins(sources.CommonPlugins);

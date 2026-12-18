@@ -567,6 +567,16 @@ suspend runs Steam's own flow with its PC suspend suppressed before WSGM sleeps.
 cannot be read keep Windows' handling. Mechanism in
 [power and display](power-and-display.md#the-power-button).
 
+**Firmware updates run inside WSGM (2026-12-18).** A model whose maker publishes firmware feeds gets
+a Firmware updates page: Device > Info in the overlay and a subpage of Steam's Power settings.
+Nothing is checked until the page opens, and every install needs the user's confirmation of the
+exact version, AC power, 30 % battery, no running game and an elevated WSGM. Controller firmware is
+flashed by LibHandheld while the device runtime is stopped. A BIOS is applied by the maker's own
+signed installer, which WSGM downloads, checks and starts. WSGM ships JieLi's closed
+`JL_upgradeUtility_x64.dll` for the Atlas controller flash, because users uninstall Predator Sense
+and a native port of the DFU protocol would risk the controller. The updater needs device
+integration, since a flash is a hardware write.
+
 ## User interface
 
 **Only the boot movie is replaceable (2026-09-28).** Issue #43 asked for a toolkit primitive to play

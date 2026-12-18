@@ -949,6 +949,58 @@ internal sealed class DeviceCoordinator : IAsyncDisposable
         return true;
     }
 
+    /// <summary>The detected model's firmware feed, or null when there is no detected model or no supported feed.</summary>
+    /// <returns>A provider bound to the identity the model was detected from.</returns>
+    internal LibHandheld.Contracts.IHandheldFirmwareProvider? FirmwareProvider()
+    {
+        return DeviceDefinition is { } definition && _identity is { } identity
+            ? LibHandheld.HandheldFirmware.ProviderFor(definition, identity)
+            : null;
+    }
+
+    /// <summary>Runs maintenance on the handheld's hardware with the device runtime stopped, then starts it again.</summary>
+    /// <param name="work">The maintenance, for example a controller firmware flash; it owns the hardware while it runs.</param>
+    /// <param name="cancellationToken">Cancels waiting for the transition gate only; started work and the restart run to the end.</param>
+    /// <typeparam name="T">The work's result.</typeparam>
+    /// <returns>The work's result.</returns>
+    /// <exception cref="InvalidOperationException">The runtime did not stop cleanly, so the work did not run.</exception>
+    /// <remarks>
+    ///     The transition gate is held throughout, so no resume, retry or configuration change can start a cycle
+    ///     underneath the work. AutoTDP hands its limit back first, as for a user disable. The cycle restarts only
+    ///     when device integration is still enabled.
+    /// </remarks>
+    internal async Task<T> RunWithRuntimeStoppedAsync<T>(Func<Task<T>> work, CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        using var transition = await EnterTransitionAsync(cancellationToken).ConfigureAwait(false);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        await Power.RestoreAutoTdpBeforeStopAsync(NormalShutdownDeadline(), CancellationToken.None).ConfigureAwait(false);
+        var teardown = await StopCycleUnderGateAsync(HandheldStopReason.Maintenance, NormalShutdownDeadline(),
+            CancellationToken.None).ConfigureAwait(false);
+        ReportDeviceTeardown(teardown, CancellationToken.None);
+        if (!teardown.Verified)
+        {
+            Log.Warn("Device maintenance refused: the runtime did not stop cleanly.");
+            await StartCycleUnderGateAsync(CancellationToken.None).ConfigureAwait(false);
+            throw new InvalidOperationException("The handheld did not release its hardware cleanly; nothing was changed.");
+        }
+
+        Log.Info("Device maintenance: runtime stopped.");
+        try
+        {
+            return await work().ConfigureAwait(false);
+        }
+        finally
+        {
+            if (!_disposed)
+            {
+                _automaticRestartAttempts = 0;
+                await StartCycleUnderGateAsync(CancellationToken.None).ConfigureAwait(false);
+                Log.Info($"Device maintenance finished: state={State}.");
+            }
+        }
+    }
+
     /// <summary>Closes external work without closing AutoTDP's final power-limit restore route.</summary>
     internal void CloseAdmission()
     {
