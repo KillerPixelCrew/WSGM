@@ -41,9 +41,18 @@
   const latestRefusals = new Map();
   // Deliveries being reassembled from parts, by delivery id. The host sends a large response and a
   // large state publication independently, so their parts can interleave; one shared slot made each
-  // cancel the other. A set cut short is dropped rather than delivered half, and one the host
-  // abandoned dies with the document.
+  // cancel the other. A set cut short is dropped rather than delivered half. One the host abandoned
+  // (a part that timed out or failed host-side, so the rest never comes) is released once no part
+  // has arrived for twice the host's per-part timeout. A set holds at least one 256 K-character
+  // part, and the bridge can outlive many such failures in one document.
   const assembling = new Map();
+  const abandonAfterMilliseconds = 2 * (Number(config.timeoutMilliseconds) || 5000);
+  const dropAssembling = (id) => {
+    const entry = assembling.get(id);
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    assembling.delete(id);
+  };
   let nextSequence = 0;
   let disposed = false;
   // A successful capture is shared; failed cold-start captures remain retryable.
@@ -248,15 +257,26 @@
       typeof part.text !== "string"
     )
       return false;
-    if (part.index === 0) assembling.set(part.id, { count: part.count, parts: [] });
+    // A first part restarts its delivery, releasing whatever an earlier set under that id held.
+    if (part.index === 0) {
+      dropAssembling(part.id);
+      assembling.set(part.id, { count: part.count, parts: [] });
+    }
     const entry = assembling.get(part.id);
     if (!entry || entry.count !== part.count || entry.parts.length !== part.index) {
       // Only this delivery is dropped; another one being reassembled is untouched.
-      assembling.delete(part.id);
+      dropAssembling(part.id);
       return false;
     }
     entry.parts.push(part.text);
-    if (entry.parts.length < entry.count) return true;
+    clearTimeout(entry.timer);
+    if (entry.parts.length < entry.count) {
+      const id = part.id;
+      entry.timer = setTimeout(() => {
+        if (assembling.get(id) === entry) assembling.delete(id);
+      }, abandonAfterMilliseconds);
+      return true;
+    }
     const text = entry.parts.join("");
     assembling.delete(part.id);
     try {
@@ -305,6 +325,7 @@
     latestStates.clear();
     refusalSubscribers.clear();
     latestRefusals.clear();
+    for (const entry of assembling.values()) clearTimeout(entry.timer);
     assembling.clear();
     actionGenerations.clear();
     webpackResolver = undefined;
