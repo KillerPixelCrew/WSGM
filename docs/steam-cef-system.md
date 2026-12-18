@@ -1462,12 +1462,18 @@ several. A unique match on disk proves uniqueness in that bundle, not that its f
 registered or initialized in the current live context. It says nothing about export shapes either,
 which `uniqueFunction` and `exported` resolve in the page.
 
-On an ESM client, the checker rebuilds the binding plan with `eng/build-steam-esm-bindings.mjs`
-and compares it with the embedded `SteamEsmBindings.json`. The plan holds source ranges and SHA-256
-hashes for the chunks that own the selected bindings. It carries no Steam script bodies or exported
-names. The live bridge checks the exact entry and chunk hashes and retrieves only the selected
-bindings from already loaded modules. A new entry or changed plan fails the offline check until
-its source is audited and the generated plan is updated.
+On an ESM client, the checker rebuilds the binding plan with `eng/build-steam-esm-bindings.mjs` and
+compares it with the plan for the same entry in the embedded `SteamEsmBindings.json`. That file is a
+plan set, `{"plans":[...]}`, with one plan per supported build, each labelled with the client
+channel and version it was generated from, because Stable and Beta can run different builds. A plan
+holds source ranges and SHA-256 hashes for the chunks that own the selected bindings. It carries no
+Steam script bodies or exported names. The live bridge picks the plan whose exact entry the document
+loaded, checks its chunk hashes and retrieves only the selected bindings from already loaded
+modules; with no matching plan it logs the entry under `steam.ui.esm.bindings` and every
+module-dependent patch ends Incompatible ("does not expose Webpack module factories"). A new entry
+or changed plan fails the offline check until its source is audited and the plan is added with
+`node eng\build-steam-esm-bindings.mjs <client> src\WSGM\Core\SteamUiAssets\SteamEsmBindings.json`,
+which replaces the plan with the same entry or adds one and keeps the others.
 
 ### Checking both Steam channels
 
@@ -1523,6 +1529,8 @@ Checked so far (2026-11-13):
 
 | Channel | Client version | sp.js contenthash      | Result                                                                                               |
 | ------- | -------------- | ---------------------- | ---------------------------------------------------------------------------------------------------- |
+| Stable  | 1797451042     | none (ESM)             | ESM entry `U-QAYmgs`: all 49 binding groups validate against the installed client on 2026-12-18      |
+| Beta    | 1797451042     | none (ESM)             | same UI package as Stable on 2026-12-18 (Valve manifest `steamui_websrc_all` sha2 `87c18158…`)       |
 | Stable  | 1794424036     | `ecfb6699297d77d920fd` | all 55 fingerprints pass against the installed client on 2026-11-13                                  |
 | Beta    | 1794536281     | `ecfb6699297d77d920fd` | all 55 fingerprints pass against Valve's current UI package on 2026-11-13                            |
 | Stable  | 1792618285     | `3708f234683c51cc73a9` | passes; the build a tester's log showed on Stable from 2026-10-20                                    |

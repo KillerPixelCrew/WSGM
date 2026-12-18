@@ -1,7 +1,13 @@
 // Generates a binding plan from the files of one installed Steam ESM build.
 // It reads only declarations and export aliases. The plan embeds ranges and hashes, not Steam code.
+//
+//   node eng/build-steam-esm-bindings.mjs <client> <plan set .json | ->
+//
+// With "-" the client's plan is written to stdout. With a file, the plan replaces the one with the
+// same entry in that plan set ({"plans":[...]}) or is added to it, so the builds of both Steam
+// channels stay supported. The bridge uses the plan whose entry the running client loaded.
 import { createHash } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import * as meriyah from "prettier/plugins/meriyah";
 import { readClient } from "./steam-clients.mjs";
@@ -575,17 +581,27 @@ for (const [key, fingerprint, selection = fingerprint, predicate] of [
   const picked = optional(selection, null, predicate);
   if (picked) add(fingerprint, [bind(key, picked.file, picked.node.id)]);
 }
+const { channel, version } = client.identity;
 const output = {
+  client: { channel, version },
   entry: `/${entry}?contenthash=${entryHash}`,
   chunks: [...chunks.values()],
   groups,
 };
-const json = JSON.stringify(output, null, 2) + "\n";
 if (process.argv[3] === "-") {
-  process.stdout.write(json);
+  process.stdout.write(JSON.stringify(output, null, 2) + "\n");
 } else {
-  writeFileSync(resolve(process.argv[3]), json);
+  const path = resolve(process.argv[3]);
+  const existing = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : { plans: [] };
+  const plans = (existing.plans ?? []).filter((plan) => plan.entry !== output.entry);
+  plans.push(output);
+  plans.sort(
+    (a, b) =>
+      (a.client?.channel ?? "").localeCompare(b.client?.channel ?? "") ||
+      (a.client?.version ?? "").localeCompare(b.client?.version ?? ""),
+  );
+  writeFileSync(path, JSON.stringify({ plans }, null, 2) + "\n");
   console.log(
-    `Indexed ${groups.length} Steam ESM groups from ${chunks.size} source-validated chunks.`,
+    `Indexed ${groups.length} Steam ESM groups from ${chunks.size} source-validated chunks for ${channel} ${version}; the set holds ${plans.length} plan(s).`,
   );
 }

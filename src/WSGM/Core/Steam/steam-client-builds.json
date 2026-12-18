@@ -25,6 +25,12 @@
       "checked": "2026-11-29"
     },
     {
+      "channel": "publicbeta",
+      "version": "1797451042",
+      "spContenthash": null,
+      "checked": "2026-12-18"
+    },
+    {
       "channel": "stable",
       "version": "1792618285",
       "spContenthash": "3708f234683c51cc73a9",
@@ -41,6 +47,12 @@
       "version": "1794536281",
       "spContenthash": "ecfb6699297d77d920fd",
       "checked": "2026-11-14"
+    },
+    {
+      "channel": "stable",
+      "version": "1797451042",
+      "spContenthash": null,
+      "checked": "2026-12-18"
     }
   ]
 }
