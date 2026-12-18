@@ -27,6 +27,9 @@ internal static class DevicePages
 
     internal const string DriverUpdatesId = "section.gpu.driver-updates";
 
+    /// <summary>The firmware updater's view, on the Info page.</summary>
+    internal const string FirmwareUpdatesId = "section.device.firmware-updates";
+
     /// <summary>The focus key of the per-application toggle where it heads the Overview.</summary>
     internal const string ApplicationProfileKey = "device.application-profile";
 
@@ -93,6 +96,22 @@ internal static class DevicePages
                                                            && row.Id is DeviceHostRowIds.ControllerTarget
                                                                or DeviceHostRowIds.GlyphSelection)
             });
+        }
+
+        if (controls.FirmwareUpdates && device.Visible)
+        {
+            var firmware = new DeviceGroup(FirmwareUpdatesId, "Firmware updates", null, DeviceFold.Section,
+                [new DeviceRow.View(FirmwareUpdatesId)]);
+            var info = sections.FindIndex(page => page.SectionId == DeviceSections.InfoId);
+            if (info >= 0)
+            {
+                sections[info] = sections[info] with { Groups = [.. sections[info].Groups, firmware] };
+            }
+            else
+            {
+                sections.Add(new DevicePage(RailKey(DeviceSections.InfoId), "Info", SectionIcon.Gauge, DeviceSections.InfoId,
+                    [firmware]));
+            }
         }
 
         // The Overview is where a handheld user lands mid-game, so it carries what they came for: the

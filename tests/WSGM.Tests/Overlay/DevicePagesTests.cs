@@ -218,6 +218,37 @@ public sealed class DevicePagesTests
         Assert.Equal(0, empty.Count);
     }
 
+    [Fact]
+    public void FirmwareUpdatesJoinTheInfoPage()
+    {
+        var snapshot = Snapshot(Placed("power.limit", DeviceSections.PowerId), Placed("info.bios", DeviceSections.InfoId));
+        var controls = new DeviceCoreControls(false, false, false, false, FirmwareUpdates: true);
+
+        var info = Page(snapshot, DeviceSections.InfoId, controls: controls);
+
+        Assert.Equal(DevicePages.FirmwareUpdatesId, info.Groups[^1].Id);
+    }
+
+    [Fact]
+    public void FirmwareUpdatesGetAnInfoPageWhenNoneIsPublished()
+    {
+        var controls = new DeviceCoreControls(false, false, false, false, FirmwareUpdates: true);
+
+        var info = Page(Snapshot(Placed("power.limit", DeviceSections.PowerId)), DeviceSections.InfoId, controls: controls);
+
+        Assert.Equal([DevicePages.FirmwareUpdatesId], info.Groups.Select(group => group.Id));
+    }
+
+    [Fact]
+    public void FirmwareUpdatesNeedDeviceIntegration()
+    {
+        var snapshot = Snapshot() with { Visible = false };
+        var controls = new DeviceCoreControls(false, false, false, false, FirmwareUpdates: true);
+
+        Assert.DoesNotContain(DevicePages.Build(snapshot, null, controls).SelectMany(page => page.Groups),
+            group => group.Id == DevicePages.FirmwareUpdatesId);
+    }
+
     private static IEnumerable<string?> Offered(DeviceOverlaySnapshot snapshot)
     {
         return DevicePages.Build(snapshot, null, NoControls)

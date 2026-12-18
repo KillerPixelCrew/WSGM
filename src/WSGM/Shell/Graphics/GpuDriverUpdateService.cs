@@ -397,22 +397,22 @@ internal sealed class GpuDriverUpdateService : IAsyncDisposable, IGpuDriverUpdat
         }
     }
 
-    internal static string? PowerRefusal(bool known, WindowsPowerStatus power)
+    internal static string? PowerRefusal(bool known, WindowsPowerStatus power, string action = "installing a graphics driver")
     {
         if (!known || PowerSource.OnAc(power) != true)
         {
-            return "Connect AC power before installing a graphics driver.";
+            return $"Connect AC power before {action}.";
         }
 
         if (power.BatteryFlag == 255)
         {
-            return "Battery status is unavailable. Wait for a known power status before installing.";
+            return $"Battery status is unavailable. Wait for a known power status before {action}.";
         }
 
         var (hasBattery, percent, _) = SystemStatus.InterpretBattery(known, power.BatteryFlag, power.BatteryLifePercent);
         if (power.BatteryFlag != 128 && (!hasBattery || percent < 30))
         {
-            return "Charge the battery to at least 30% before installing a graphics driver.";
+            return $"Charge the battery to at least 30% before {action}.";
         }
 
         return null;

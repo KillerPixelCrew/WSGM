@@ -40,6 +40,7 @@ namespace WSGM.Shell;
 /// <param name="powerButton">The power button's short-press choice shared with the overlay, or null.</param>
 /// <param name="extendedVrr">The extended VRR range shared with the overlay, or null without one.</param>
 /// <param name="driverUpdates">The shared GPU driver-update workflow, or null without a live session.</param>
+/// <param name="firmwareUpdates">The shared handheld firmware workflow, or null without a live session.</param>
 internal sealed partial class SteamNativeSettingsService(
     NativeQamBrightnessService brightness,
     DisplayResolutionService? resolution,
@@ -55,7 +56,8 @@ internal sealed partial class SteamNativeSettingsService(
     ScaledResolutionService? scaledResolutions = null,
     PowerButtonSetting? powerButton = null,
     ExtendedVrrService? extendedVrr = null,
-    IGpuDriverUpdateSource? driverUpdates = null) : ISteamNativeSettingsBackend, ISteamQuickAccessRowsBackend
+    IGpuDriverUpdateSource? driverUpdates = null,
+    IHandheldFirmwareSource? firmwareUpdates = null) : ISteamNativeSettingsBackend, ISteamQuickAccessRowsBackend
 {
     /// <summary>How long one build answers both surfaces when no change was queued in between.</summary>
     private static readonly TimeSpan SharedBuildLifetime = TimeSpan.FromSeconds(1);
@@ -332,6 +334,7 @@ internal sealed partial class SteamNativeSettingsService(
         await AddPowerPageAsync(power, offer, presetsRead, schemesRead, boostRead, coresRead)
             .ConfigureAwait(false);
         DeviceSections(power, controller, offer);
+        AddFirmwareUpdates(power, offer);
         AddDeviceQuickAccess(offer);
         await AddAudioPageAsync(audio, offer, endpointRead).ConfigureAwait(false);
         AddControllerTarget(controller, offer);

@@ -9,5 +9,6 @@ internal enum HandheldStopReason
     StartFailed,
     SessionEnding,
     Updating,
+    Maintenance,
     Uninstalling
 }

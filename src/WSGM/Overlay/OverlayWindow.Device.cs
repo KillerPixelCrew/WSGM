@@ -219,7 +219,8 @@ public partial class OverlayWindow
             _powerPresetSelection is { State.Options.Count: > 0 },
             _powerSchemeSelection is { State.Options.Count: > 0 },
             _manualTdpMode?.Invoke().Available is true,
-            _hybridCoreSelection is { State.Options.Count: > 0 });
+            _hybridCoreSelection is { State.Options.Count: > 0 },
+            _rows.Views.ContainsKey(DevicePages.FirmwareUpdatesId));
     }
 
     /// <summary>Describes the Device pages from one read of each source.</summary>

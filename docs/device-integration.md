@@ -171,6 +171,29 @@ under another product ID: the Claw's firmware returns to XInput in every sleep, 
 switches on request. Hiding only the present nodes left the other mode visible to Steam from the
 moment the pad reappeared until it was taken again.
 
+## Firmware updates
+
+`HandheldFirmwareService` (Shell/Device) checks and applies firmware from LibHandheld's
+`IHandheldFirmwareProvider` for the detected model; the Atlas provider and its feeds are described
+in the Acer family PROVENANCE ("Firmware updates, 2026-12-18"). Both surfaces show the same state:
+the overlay's Device > Info "Firmware updates" group (`FirmwareUpdatesView`) and the "Firmware
+updates" subpage of Steam's Power settings. Opening the overlay page checks once per session; Steam
+offers Check now.
+
+- **Controller:** the image is downloaded to `%ProgramData%\WSGM\FirmwareUpdates`, checked against
+  the published size and SHA-256 and flashed inside `DeviceCoordinator.RunWithRuntimeStoppedAsync`,
+  which holds the transition gate, stops the runtime (stop reason Maintenance), runs the flash and
+  starts a fresh cycle. A runtime that does not stop cleanly refuses the flash. The result is
+  Confirmed when the controller re-enumerates with the new release within 30 s, otherwise
+  Unconfirmed or Failed; WSGM never retries it.
+- **BIOS:** the package is checked against its published size, its single installer is extracted and
+  its Authenticode signature must be trusted and signed by QUANTA COMPUTER INC. or Acer
+  Incorporated. WSGM then starts it and brings its window forward; the installer flashes at the next
+  restart.
+
+Log lines: `Firmware check: ...` per component, `Firmware update: ...` for each install step and
+`Device maintenance: runtime stopped.` / `Device maintenance finished: state=...`.
+
 ## Glyphs, diagnostics and contributions
 
 The failed F901 auxiliary hide set was withdrawn after a keyboard regression. Controller ownership
