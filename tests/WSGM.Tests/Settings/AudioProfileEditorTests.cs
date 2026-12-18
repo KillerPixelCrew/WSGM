@@ -73,7 +73,9 @@ public sealed class AudioProfileEditorTests
         await editor.RefreshEndpointsAsync();
 
         Assert.Equal("unplugged", editor.Output?.Id);
-        Assert.Empty(editor.FormatChoices);
+        // An offline endpoint keeps its saved values as real choices rather than an empty list.
+        Assert.Equal(8, Assert.Single(editor.FormatChoices).Format.Channels);
+        Assert.Equal(CoreAudio.SpatialAudioFormats.DolbyAtmosForHomeTheater, Assert.Single(editor.SpatialChoices).Format);
         var saved = Assert.IsType<AudioProfilePreference>(editor.Build());
         Assert.Equal(8, saved.PlaybackFormat?.Channels);
         Assert.Equal(CoreAudio.SpatialAudioFormats.DolbyAtmosForHomeTheater, saved.SpatialFormat);

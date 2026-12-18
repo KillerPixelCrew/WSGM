@@ -124,7 +124,8 @@ public sealed class VisualTests
         UiFixture.Click(window, UiFixture.Rail(window, OverlayPage.PowerActions));
         var model = Assert.IsType<OverlayViewModel>(window.DataContext);
         model.PowerButtonAvailable = true;
-        model.PowerButtonShortPress = PowerButtonShortPress.SteamSuspend;
+        // A desktop choice: Game Mode always uses Steam suspend, so it is not offered here.
+        model.PowerButtonShortPress = PowerButtonShortPress.Hibernate;
         Dispatcher.UIThread.RunJobs();
         var section = window.PanelPowerActions.PowerButtonSection;
         Assert.True(section.IsVisible);
