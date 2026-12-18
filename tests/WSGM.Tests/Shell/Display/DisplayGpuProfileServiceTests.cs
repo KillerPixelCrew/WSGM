@@ -191,14 +191,14 @@ public sealed class DisplayGpuProfileServiceTests
             {
                 foreach (var preference in preferences)
                 {
-                    effective[preference.CapabilityId] = preference.Value.Text;
+                    effective[preference.CapabilityId ?? string.Empty] = preference.Value.Text;
                 }
 
                 return Task.FromResult(true);
             }));
         Assert.Equal(2, effective.Count);
-        Assert.Equal("10", effective[depth.CapabilityId]);
-        Assert.Equal("off", effective[dithering.CapabilityId]);
+        Assert.Equal("10", effective[depth.CapabilityId!]);
+        Assert.Equal("off", effective[dithering.CapabilityId!]);
     }
 
     [Fact]

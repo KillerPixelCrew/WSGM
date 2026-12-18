@@ -5,7 +5,6 @@
         xmlns:c="using:WSGM.Controls"
         xmlns:sh="using:WSGM.Shell"
         xmlns:fa="using:FluentAvalonia.UI.Controls"
-        xmlns:labs="using:Avalonia.Labs.Panels"
         x:Class="WSGM.Overlay.OverlayWindow"
         x:DataType="ov:OverlayViewModel"
         Title="WSGM Quick Access"
