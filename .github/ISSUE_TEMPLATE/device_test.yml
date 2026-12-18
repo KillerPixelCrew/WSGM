@@ -29,6 +29,21 @@ body:
     validations:
       required: true
   - type: textarea
+    id: firmware
+    attributes:
+      label: Firmware versions
+      description: |
+        BIOS as BIOS Setup shows it, Device Manager > Firmware > System Firmware version, EC version if
+        known, and controller firmware. WSGM shows the installed BIOS and controller firmware under
+        Device > Info > Firmware updates. Say whether a vendor tool such as Predator Sense is installed.
+      placeholder: |
+        BIOS Setup: V1.05
+        Device Manager firmware: 1.0.5.0
+        EC: 1.3
+        Controller firmware: 1.05
+    validations:
+      required: false
+  - type: textarea
     id: results
     attributes:
       label: What did you test, and how did it go?
@@ -40,6 +55,8 @@ body:
         Display, frame limit, and RTSS OSD:
         GPU controls, RGB, and fans:
         Per-game profiles and mode switching:
+        Sleep and power-button wake (WSGM running and exited):
+        Firmware updates:
     validations:
       required: true
   - type: textarea

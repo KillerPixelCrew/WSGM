@@ -263,8 +263,11 @@ internal sealed class HandheldFirmwareService : IHandheldFirmwareSource, IAsyncD
     {
         return status.Availability switch
         {
-            FirmwareAvailability.UpdateAvailable => new HandheldFirmwareState(status, HandheldFirmwareStage.Available,
-                $"Version {status.Latest!.Version} is available."),
+            FirmwareAvailability.UpdateAvailable when status.Latest is { } latest => new HandheldFirmwareState(status,
+                HandheldFirmwareStage.Available, $"Version {latest.Version} is available."),
+            // Offered only elsewhere, for example Windows Update: the note is the handoff.
+            FirmwareAvailability.UpdateAvailable => new HandheldFirmwareState(status, HandheldFirmwareStage.Unknown,
+                status.Note ?? "An update is available from the maker."),
             FirmwareAvailability.UpToDate => new HandheldFirmwareState(status, HandheldFirmwareStage.UpToDate, "Up to date."),
             _ => new HandheldFirmwareState(status, HandheldFirmwareStage.Unknown, status.Note ?? "The installed version is unknown.")
         };
