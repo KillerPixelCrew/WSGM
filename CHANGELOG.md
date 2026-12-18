@@ -1,5 +1,57 @@
 # WSGM changelog
 
+## 3.3.0 (2026-12-18)
+
+### Firmware updates
+
+- Handhelds whose maker publishes firmware feeds get a Firmware updates page under Device > Info in
+  the Overlay and as a subpage of Steam's Power settings. Nothing is checked until the page opens.
+  Each install asks you to confirm the exact version and needs AC power, at least 30 % battery and
+  no running game.
+- On the Predator Atlas 8, WSGM checks the controller firmware against Acer's feed, verifies the
+  download's size and SHA-256 and flashes it without Predator Sense. WSGM ships JieLi's upgrade
+  engine from Predator Sense 1.0.1563.0 for this. A failed or uncertain flash is reported and never
+  retried automatically.
+- The Atlas BIOS is checked against Acer's support site and cross-checked with the firmware version
+  Windows reports and Windows Update. A BIOS installer must carry a trusted Quanta or Acer signature
+  before WSGM starts it. A release offered only through Windows Update shows the steps to install it
+  from Optional updates.
+
+### Steam
+
+- WSGM's Steam integration works on Steam Stable and Beta 1797451042, which moved Stable to the new
+  client UI. WSGM's settings tabs, Quick Access rows and other patches apply again.
+- steamwebhelper no longer grows while WSGM stays connected. CEF kept every diagnostics console
+  object WSGM's session received.
+
+### Controllers and devices
+
+- A Steam Controller and other external pads work in controller-only Xbox and Game Pass games. WSGM
+  takes those pads from Steam's desktop layout and feeds them to its virtual controller alongside
+  the handheld. Xbox pads still reach the game directly. This needs Device Integration and
+  controller management. Steam Controller touchpads and gyro are not carried.
+- External controllers work in the Overlay while controller management is active (#297).
+- On the Atlas 8, the press that wakes the device from Modern Standby no longer sends it straight
+  back to sleep, and a press on a dark display turns it on (#294).
+- The Atlas recovers its controller mode and front, QAM and rear buttons when the controller is slow
+  to answer after power-on (#298).
+- After a failed resume, the handheld starts again once the old runtime finishes stopping, instead
+  of staying without controller input until the next sleep (#277).
+- LibHandheld adds the ROG Xbox Ally X20, ONEXPLAYER 3 motion, lighting and charge details, power
+  limits for the GPD WIN Max 3 and KONKR FIT, and original Legion Go units without a product name.
+  The ROG Xbox Ally uses its Z2 A power envelope and a 40 % charge floor, saturated gyro axes are
+  clamped instead of zeroed, and Intel power limits are sent again after IPF rebuilds its CPU
+  domain.
+
+### Other
+
+- RetroArch downloads that use a 256 MiB LZMA2 dictionary extract again, and emulator scans report
+  progress when their operation changes.
+- Updated Avalonia to 12.2.2, WebView2 to 1.0.4402.50, LibreHardwareMonitor to 0.9.7-pre794,
+  SharpCompress to 0.50.12 and the .NET 11.0.1 libraries.
+
+[All changes since 3.2.1](https://github.com/KillerPixelCrew/WSGM/compare/3.2.1...3.3.0)
+
 ## 3.2.0 (2026-11-22)
 
 ### Emulator Manager and firmware
