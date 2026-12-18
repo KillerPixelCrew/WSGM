@@ -18,7 +18,7 @@ internal static unsafe class SdlGamepads
 {
     private static bool _initialized;
     private static bool _failed;
-    private static readonly Dictionary<SDL_JoystickID, nint> Pads = new();
+    private static readonly Dictionary<SDL_JoystickID, (nint Handle, uint DeviceKey)> Pads = new();
     private static readonly List<PadSnapshot> Snapshot = [];
 
     private static readonly (SDL_GamepadButton Sdl, GamepadButtons Flag)[] ButtonMap =
@@ -149,7 +149,7 @@ internal static unsafe class SdlGamepads
             }
         }
 
-        foreach (var (id, handle) in Pads)
+        foreach (var (id, (handle, deviceKey)) in Pads)
         {
             var pad = (SDL_Gamepad*)handle;
             GamepadButtons current = 0;
@@ -171,7 +171,7 @@ internal static unsafe class SdlGamepads
                 SDL_GetGamepadAxis(pad, SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFT_TRIGGER) / (float)short.MaxValue,
                 SDL_GetGamepadAxis(pad, SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) / (float)short.MaxValue);
 
-            Snapshot.Add(new PadSnapshot((uint)id, current));
+            Snapshot.Add(new PadSnapshot((uint)id, current, deviceKey));
         }
 
         return Snapshot;
@@ -191,9 +191,14 @@ internal static unsafe class SdlGamepads
             return;
         }
 
-        Pads[id] = (nint)pad;
+        // The USB IDs tell WSGM's own virtual target and hidden physical pad apart from other
+        // controllers while the managed pad is the UI's source. SDL reports 0 when it cannot tell.
+        var vendor = SDL_GetGamepadVendor(pad);
+        var product = SDL_GetGamepadProduct(pad);
+        Pads[id] = ((nint)pad, PadSnapshot.DeviceKeyOf(vendor, product));
         var paddles = SDL_GamepadHasButton(pad, SDL_GamepadButton.SDL_GAMEPAD_BUTTON_LEFT_PADDLE1);
-        Log.Info($"Gamepad added: '{SDL_GetGamepadName(pad)}' type={SDL_GetGamepadType(pad)} paddles={paddles}");
+        Log.Info($"Gamepad added: '{SDL_GetGamepadName(pad)}' type={SDL_GetGamepadType(pad)} "
+                 + $"vid={vendor:X4} pid={product:X4} paddles={paddles}");
     }
 
     private static void ClosePad(SDL_JoystickID id)
@@ -203,8 +208,8 @@ internal static unsafe class SdlGamepads
             return;
         }
 
-        Log.Info($"Gamepad removed: '{SDL_GetGamepadName((SDL_Gamepad*)pad)}'");
-        SDL_CloseGamepad((SDL_Gamepad*)pad);
+        Log.Info($"Gamepad removed: '{SDL_GetGamepadName((SDL_Gamepad*)pad.Handle)}'");
+        SDL_CloseGamepad((SDL_Gamepad*)pad.Handle);
     }
 
     /// <summary>
@@ -218,9 +223,19 @@ internal static unsafe class SdlGamepads
         /// <param name="id">SDL's stable controller identifier for the current connection.</param>
         /// <param name="buttons">The normalized buttons currently held on that controller.</param>
         public PadSnapshot(uint id, GamepadButtons buttons)
+            : this(id, buttons, deviceKey: 0)
+        {
+        }
+
+        /// <summary>Creates a per-controller button snapshot carrying the controller's USB identity.</summary>
+        /// <param name="id">SDL's stable controller identifier for the current connection.</param>
+        /// <param name="buttons">The normalized buttons currently held on that controller.</param>
+        /// <param name="deviceKey">The USB vendor and product ID from <see cref="DeviceKeyOf" />, or 0 when unknown.</param>
+        public PadSnapshot(uint id, GamepadButtons buttons, uint deviceKey)
         {
             Id = id;
             Buttons = buttons;
+            DeviceKey = deviceKey;
         }
 
         /// <summary>Gets SDL's stable identifier for the connected controller.</summary>
@@ -228,5 +243,17 @@ internal static unsafe class SdlGamepads
 
         /// <summary>Gets the normalized buttons currently held on the controller.</summary>
         public GamepadButtons Buttons { get; }
+
+        /// <summary>Gets the USB vendor ID in the high and product ID in the low 16 bits, or 0 when unknown.</summary>
+        public uint DeviceKey { get; }
+
+        /// <summary>Combines a USB vendor and product ID into one key.</summary>
+        /// <param name="vendor">The USB vendor ID.</param>
+        /// <param name="product">The USB product ID.</param>
+        /// <returns>The key, or 0 when either ID is unknown.</returns>
+        public static uint DeviceKeyOf(ushort vendor, ushort product)
+        {
+            return vendor == 0 || product == 0 ? 0 : ((uint)vendor << 16) | product;
+        }
     }
 }

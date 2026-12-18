@@ -224,6 +224,8 @@ internal sealed class DeviceCoordinator : IAsyncDisposable
         _hapticSink = new DeviceHapticSink(ApplyHapticOutputAsync);
         Controllers = createControllers(_hapticSink);
         Controllers.Forwarding.FilterOemButtons = _oemActions.FilterControllerButtons;
+        // The UI leaves out the virtual target in effect; Snapshot is a lock-free read.
+        Controllers.Forwarding.UiPad.TrackTarget(() => Controllers.Snapshot().Target);
         Controllers.Rumble.ApplyCalibration(config.RumbleCalibration);
         Controllers.TargetLost += OnControllerTargetLost;
         // Last: it starts serving at once, and nothing after it may fail and leave it running.
@@ -1936,6 +1938,8 @@ internal sealed class DeviceCoordinator : IAsyncDisposable
         (IReadOnlyList<PhysicalDeviceIdentity> Devices, HapticCapabilities? Output) notification)
     {
         _hapticSink.Publish(notification.Output);
+        // Before management can turn Active for these devices, so the UI never reads them twice.
+        Controllers.Forwarding.UiPad.SetPhysicalDevices(notification.Devices);
         var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         Interlocked.Exchange(ref _controllerStartCancellation, cancellation).Dispose();
         var publication = StartControllerManagementAsync(notification.Devices, cancellation.Token);

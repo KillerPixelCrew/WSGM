@@ -6,7 +6,7 @@ using WSGM.Core;
 namespace WSGM.Input;
 
 /// <summary>
-///     Polls the active managed controller, or connected SDL3 controllers, on the UI thread while
+///     Polls the active managed controller and the other connected SDL3 controllers on the UI thread while
 ///     enabled. Keeps SDL hotplug pumping and emits button edges with D-pad/stick auto-repeat.
 /// </summary>
 internal sealed class GamepadService : IUiButtonSource, IDisposable
@@ -16,7 +16,7 @@ internal sealed class GamepadService : IUiButtonSource, IDisposable
     private const long RepeatRateMs = 150;
 
     /// <summary>The pad id the managed controller is tracked under; SDL instance ids never reach it.</summary>
-    private const uint ManagedPadId = uint.MaxValue;
+    internal const uint ManagedPadId = uint.MaxValue;
 
     private const GamepadButtons DirectionMask = GamepadButtons.DPadUp | GamepadButtons.DPadDown |
                                                  GamepadButtons.DPadLeft | GamepadButtons.DPadRight;
@@ -107,22 +107,43 @@ internal sealed class GamepadService : IUiButtonSource, IDisposable
         _timer.Stop();
     }
 
-    /// <summary>Adds the managed controller, which replaces the SDL pads while management is active.</summary>
+    /// <summary>Adds the managed controller, which replaces WSGM's own SDL pads while management is active.</summary>
     /// <param name="pad">Borrowed thread-safe sample projection; switching source takes effect on the next UI poll.</param>
     internal void UseManagedPad(ManagedUiPad pad)
     {
         _managed = pad;
     }
 
+    /// <summary>Builds the pad list the UI reads while management is active: the managed pad and every foreign SDL pad.</summary>
+    /// <param name="sdl">This poll's SDL pads.</param>
+    /// <param name="managed">The active managed pad.</param>
+    /// <param name="into">The reused list to fill; cleared first.</param>
+    /// <remarks>
+    ///     WSGM's own virtual target and hidden physical pad are left out, because the managed pad already
+    ///     reads those hands. They leave through the stale-pad release, so a chord in progress on one
+    ///     cannot stay held. Allocation-free.
+    /// </remarks>
+    internal static void SelectManagedPads(List<SdlGamepads.PadSnapshot> sdl, ManagedUiPad managed,
+        List<SdlGamepads.PadSnapshot> into)
+    {
+        into.Clear();
+        into.Add(new SdlGamepads.PadSnapshot(ManagedPadId, managed.Buttons));
+        foreach (var pad in sdl)
+        {
+            if (!managed.IsOwnDevice(pad.DeviceKey))
+            {
+                into.Add(pad);
+            }
+        }
+    }
+
     private void Poll()
     {
+        // SDL is pumped either way, for hotplug.
         var pads = SdlGamepads.Update();
         if (_managed is { IsActive: true } managed)
         {
-            // The SDL pads leave through the stale-pad release below, so a chord in progress on one
-            // cannot stay held. SDL is still pumped, for hotplug.
-            _managedPads.Clear();
-            _managedPads.Add(new SdlGamepads.PadSnapshot(ManagedPadId, managed.Buttons));
+            SelectManagedPads(pads, managed, _managedPads);
             pads = _managedPads;
         }
 
