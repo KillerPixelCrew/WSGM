@@ -81,7 +81,7 @@ function CardManagerList({ context, state, onOpen }: any) {
         h(
           ui.dialogButton,
           { onClick: () => onOpen(card.contentId), onOKActionDescription: "Manage" },
-          cardManagerRow(h, card),
+          cardManagerRow(ui.react, card),
         ),
       actions: [
         // Steam's installed route table defines Settings.Storage as /settings/storage. This only

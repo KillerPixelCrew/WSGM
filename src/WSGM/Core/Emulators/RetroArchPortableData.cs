@@ -37,7 +37,7 @@ internal static class RetroArchPortableData
         var overrideSetting = IniFile.ReadValue(main, "rgui_config_directory")?.Trim('"');
         var overrides = string.IsNullOrWhiteSpace(overrideSetting) || overrideSetting == "default"
             ? Path.Combine(previous.DataPath, "config")
-            : Path.GetFullPath(Path.Combine(previous.DataPath, overrideSetting));
+            : EmulatorPortable.RetroArchPath(previous, previous.DataPath, overrideSetting);
         if (Directory.Exists(overrides))
         {
             configs.AddRange(EmulatorPortable.ConfigFiles(overrides));
@@ -65,7 +65,7 @@ internal static class RetroArchPortableData
                 var value = IniFile.ReadValue(config, key)?.Trim('"');
                 if (!string.IsNullOrWhiteSpace(value) && value != "default")
                 {
-                    playlists.Add(Path.GetFullPath(Path.Combine(previous.DataPath, value)));
+                    playlists.Add(EmulatorPortable.RetroArchPath(previous, previous.DataPath, value));
                 }
                 else if (EmulatorPortable.Same(config, main))
                 {
@@ -76,7 +76,7 @@ internal static class RetroArchPortableData
             var setting = IniFile.ReadValue(config, "playlist_directory")?.Trim('"');
             var directory = string.IsNullOrWhiteSpace(setting) || setting == "default"
                 ? EmulatorPortable.Same(config, main) ? Path.Combine(previous.DataPath, "playlists") : null
-                : Path.GetFullPath(Path.Combine(previous.DataPath, setting));
+                : EmulatorPortable.RetroArchPath(previous, previous.DataPath, setting);
             if (directory is not null && Directory.Exists(directory))
             {
                 foreach (var file in EmulatorPortable.ConfigFiles(directory, "*.lpl"))
@@ -193,7 +193,7 @@ internal static class RetroArchPortableData
         var configured = IniFile.ReadValue(main, "rgui_config_directory")?.Trim('"');
         var directory = string.IsNullOrWhiteSpace(configured)
             ? Path.Combine(installed.DataPath, "config")
-            : Path.GetFullPath(Path.Combine(installed.DataPath, configured));
+            : EmulatorPortable.RetroArchPath(installed, installed.DataPath, configured);
         if (!Directory.Exists(directory))
         {
             return;
@@ -241,15 +241,15 @@ internal static class RetroArchPortableData
                 }
 
                 if (value != "default" && !mainConfig && EmulatorPortable.IsUnder(installed.DataPath,
-                        Path.GetFullPath(Path.Combine(installed.DataPath, value))))
+                        EmulatorPortable.RetroArchPath(installed, installed.DataPath, value)))
                 {
-                    destinations[key] = Path.GetFullPath(Path.Combine(installed.DataPath, value));
+                    destinations[key] = EmulatorPortable.RetroArchPath(installed, installed.DataPath, value);
                     continue;
                 }
 
                 var source = value == "default"
                     ? null
-                    : Path.GetFullPath(Path.Combine(previous?.DataPath ?? installed.DataPath, value));
+                    : EmulatorPortable.RetroArchPath(previous ?? installed, previous?.DataPath ?? installed.DataPath, value);
                 var destination = template.Replace("{data}", overrideData, StringComparison.Ordinal);
                 if (!mainConfig && source is not null && previous is not null &&
                     EmulatorPortable.IsUnder(previous.DataPath, source))
@@ -260,8 +260,9 @@ internal static class RetroArchPortableData
                 destinations[key] = destination;
                 if (source is not null)
                 {
+                    // A ":\" folder RetroArch never created in its own folder holds nothing to copy.
                     EmulatorPortableSetup.CopyPath(source, destination, token,
-                        !EmulatorPortable.IsUnder(previous?.DataPath ?? installed.DataPath, source));
+                        value[0] != ':' && !EmulatorPortable.IsUnder(previous?.DataPath ?? installed.DataPath, source));
                 }
             }
 

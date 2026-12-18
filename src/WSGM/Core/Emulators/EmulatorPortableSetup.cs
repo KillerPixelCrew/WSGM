@@ -365,7 +365,7 @@ internal static class EmulatorPortableSetup
                 var setting = text is null ? null : IniFile.ReadTextValue(text, "rgui_config_directory")?.Trim('"');
                 var directory = string.IsNullOrWhiteSpace(setting) || setting == "default"
                     ? Path.Combine(source.DataPath, "config")
-                    : Path.GetFullPath(Path.Combine(source.DataPath, setting));
+                    : EmulatorPortable.RetroArchPath(source, source.DataPath, setting);
                 RequireRedirect(directory);
                 var configs = new[] { main }.Concat(Directory.Exists(directory)
                     ? EmulatorPortable.ConfigFiles(directory)
@@ -376,10 +376,20 @@ internal static class EmulatorPortableSetup
                     foreach (var key in EmulatorPortable.RetroArchDataPaths)
                     {
                         var value = text is null ? null : IniFile.ReadTextValue(text, key)?.Trim('"');
-                        if (!string.IsNullOrWhiteSpace(value) && value != "default")
+                        if (string.IsNullOrWhiteSpace(value) || value == "default")
                         {
-                            RequireRedirect(Path.GetFullPath(Path.Combine(source.DataPath, value)));
+                            continue;
                         }
+
+                        var path = EmulatorPortable.RetroArchPath(source, source.DataPath, value);
+                        // A ":\" value names RetroArch's own folder, which is present. A folder RetroArch never
+                        // created there holds no data to preserve, unlike a missing card or share.
+                        if (value[0] == ':' && !Path.Exists(path))
+                        {
+                            continue;
+                        }
+
+                        RequireRedirect(path);
                     }
                 }
             }

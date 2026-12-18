@@ -229,6 +229,33 @@ public sealed class DeviceCapabilityRouterTests
     }
 
     [Fact]
+    public async Task ACommandRefusedWhileTheRuntimeStartsLeavesNoResultOnTheCapability()
+    {
+        await using DeviceCapabilityRouter router = new(action => action());
+        FakeCapabilityPublisher publisher = new(CapabilityRole.GenericToggle) { IsActive = false };
+        router.Attach(publisher);
+        publisher.Publish(CapabilityBuilders.Set(1, CapabilityBuilders.Toggle(CapabilityProfileScope.Switched)));
+        publisher.PublishState(1, CapabilityBuilders.State(1, CapabilityBuilders.Flag(false)));
+
+        var refused = await router.ExecuteAsync(
+            "graphics.toggle", null, CapabilityBuilders.Flag(true), TimeSpan.FromSeconds(1));
+
+        Assert.Equal(CommandOutcome.Rejected, refused.Outcome);
+        Assert.Equal(CapabilityReasonCode.HostUnavailable, refused.Reason?.Code);
+        Assert.Empty(publisher.Commands);
+        var view = Assert.IsType<DeviceCapabilityView>(
+            router.TryGetView(new DeviceCapabilityKey("graphics.toggle", null)));
+        Assert.Null(view.LastResult);
+        Assert.Null(view.Projection.PendingValue);
+
+        publisher.IsActive = true;
+        var applied = await router.ExecuteAsync(
+            "graphics.toggle", null, CapabilityBuilders.Flag(true), TimeSpan.FromSeconds(1));
+        Assert.Equal(applied.CommandId, router.TryGetView(new DeviceCapabilityKey("graphics.toggle", null))!
+            .LastResult!.CommandId);
+    }
+
+    [Fact]
     public async Task ABurstOfChangesPostsOneBuildThatRaisesChangedOnce()
     {
         List<Action> posted = [];

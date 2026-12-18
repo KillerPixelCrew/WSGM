@@ -68,10 +68,11 @@ const chunks = new Map();
 const groups = [];
 const bind = (key, file, node) => {
   const offset = parser.locStart(node);
-  if (
-    node.type !== "Identifier" ||
-    client.chunks.get(file).slice(offset, parser.locEnd(node)) !== node.name
-  ) {
+  const text = client.chunks.get(file).slice(offset, parser.locEnd(node));
+  // A class-name string the build emitted inline binds as its literal; the chunk hash pins it.
+  const literalClass =
+    (node.type === "Literal" || node.type === "TemplateLiteral") && /^(`|")[\w-]+\1$/u.test(text);
+  if (!literalClass && (node.type !== "Identifier" || text !== node.name)) {
     throw new Error(`The ${key} binding range is outside its owning chunk.`);
   }
   if (!chunks.has(file)) {
@@ -82,6 +83,7 @@ const bind = (key, file, node) => {
       ["Attempting to localize token", "Unable to find localization token"],
       ["flow-children", "onActivate", "focusClassName", "focusWithinClassName"],
       ["ReactQueryDevtools", "offlineFirst"],
+      ["CreateVirtualKeyboardRef.bind"],
     ];
     const { exports } = declarations(file);
     let anchor;
@@ -440,6 +442,12 @@ for (const [key, tokens] of [
     }
     const provider = only([...accessors.values()], "Storage transport accessor");
     add(["GetDefaultTransport", "m_transport"], [bind("storageTransport", service.file, provider)]);
+    // The same accessor hands out the default message handler registry the screensaver activity
+    // routes Screensaver notifications through.
+    add(
+      ["Multiple attempts to set a default WebUI message handler registry: overriding previous"],
+      [bind("messageRegistry", service.file, provider)],
+    );
   }
 }
 const commonTitle = "#QuickAccess_Tab_Perf_Common_Settings";
@@ -486,6 +494,43 @@ add(
   [commonTitle, "#QuickAccess_Tab_Perf_BatteryTimeRemaining", ".ON_FRAME?"],
   [bind("performanceRoot", main, perfPanel)],
 );
+// Valve's own Performance-tab rows the host draws beside its own: the profile header, the per-game
+// toggle, the reset button, the refresh-rate slider and the overlay-level slider. The gate looks
+// them up under the tokens of the webpack module that held them and picks each by its label token,
+// so every bound row must carry its own label and no other's.
+const perfRowTokens = [
+  "#QuickAccess_Tab_Perf_GameSpecificSettings`",
+  "#QuickAccess_Tab_Perf_ToggleGameSettings`",
+  "#QuickAccess_Tab_Perf_ResetToDefault`",
+  "#QuickAccess_Tab_Perf_RefreshRate`",
+  "#QuickAccess_Tab_Perf_Overlay_Level`",
+];
+const perfRows = perfRowTokens.map((token) => {
+  const rows = [];
+  for (const entry of declarations(main).entries) {
+    // SteamVR's headset refresh-rate row carries the same label; it writes SetHMDSettings.
+    if (
+      entry.node.type === "FunctionDeclaration" &&
+      entry.source.includes(token) &&
+      !entry.source.includes("SetHMDSettings")
+    )
+      rows.push(entry);
+  }
+  const row = only(rows, `Performance row ${token}`);
+  const others = perfRowTokens.filter((other) => other !== token && row.source.includes(other));
+  if (others.length) throw new Error(`Performance row ${token} also carries ${others.join(", ")}.`);
+  return row;
+});
+add(
+  ["#QuickAccess_Tab_Perf_EnableVRR", "#QuickAccess_Tab_Perf_LimitFrameRate"],
+  perfRows.map((row, index) =>
+    bind(
+      ["profileHeader", "profileToggle", "reset", "refreshRate", "overlayLevel"][index],
+      main,
+      row.node.id,
+    ),
+  ),
+);
 const fieldKeys = [
   bind("slider", fields.file, fields.node.id),
   fromDeclaration(
@@ -516,10 +561,18 @@ add(["DialogSlider_Container", "DropDownField", "SliderField"], fieldKeys);
 for (const [key, tokens, shape] of [
   ["modalRoot", ["Either closeModal or onCancel should be passed to GenericDialog. Classes: "]],
   ["modal", ["props.bDisableBackgroundDismiss"], (n) => n.type === "FunctionDeclaration"],
-  ["checkbox", ["DialogCheckbox_Container", "SetChecked", "Toggle"]],
+  [
+    "checkbox",
+    ["DialogCheckbox_Container"],
+    (n) => n.type === "ClassDeclaration" || n.init?.type === "ClassExpression",
+  ],
   ["routedPages", ["disableRouteReporting", "pages"], (n) => n.type === "FunctionDeclaration"],
 ]) {
-  const picked = optional(tokens, key === "routedPages" ? main : fields.file, shape);
+  const picked = optional(
+    tokens,
+    key === "routedPages" ? main : key === "checkbox" ? null : fields.file,
+    shape,
+  );
   if (picked)
     add(key === "checkbox" ? [tokens[0]] : key === "routedPages" ? [tokens[0]] : tokens, [
       bind(key, picked.file, picked.node.id),
@@ -575,11 +628,161 @@ for (const [key, fingerprint, selection = fingerprint, predicate] of [
     ['"flow-children"', "onActivate:", "focusClassName", "focusWithinClassName"],
   ],
   ["downloadEnum", ["k_EAppUpdateProgress_Preallocating=", "k_EAppUpdateProgress_Download="]],
-  ["collections", ["Computing localGamesCollection", "local-install"]],
   ["confirmModal", ["strMiddleButtonText", "bProgressDialog", "bAlertDialog"]],
 ]) {
   const picked = optional(selection, null, predicate);
   if (picked) add(fingerprint, [bind(key, picked.file, picked.node.id)]);
+}
+// Steam's client-setting writer (name, value): it serializes one setting and hands it to
+// SteamClient.Settings.SetSetting. The screensaver content reads it beside the settings store.
+const setSetting = optional(
+  ["SteamClient.Settings.SetSetting", "serializeBinaryToWriter"],
+  main,
+  (node) => node.type === "FunctionDeclaration" && node.params.length === 2,
+);
+if (setSetting) {
+  const settingsGroup = groups.find((group) => group.keys.includes("settingsStore"));
+  settingsGroup?.keys.push(bind("setSetting", main, setSetting.node.id));
+}
+// The collection store instance the library reads collections from, published on window. Its class
+// is not a usable binding: the library availability gate needs the constructed store.
+add(
+  ["Computing localGamesCollection", "local-install"],
+  [published("collections", "collectionStore")],
+);
+// The protobuf message class whose static InitFromMsg decodes a dispatched notification's body. It
+// shares its declaration with the protobuf base class that serializes bodies.
+const protobufTokens = ["InitFromMsg(", "SetBodyJSON(", "SerializeBody("];
+const protobufMessages = [];
+for (const [file, source] of client.chunks) {
+  if (!protobufTokens.every((token) => source.includes(token))) continue;
+  protobufMessages.push(
+    ...declarations(file).entries.filter(
+      ({ node, source: body }) =>
+        node.init?.type === "ClassExpression" &&
+        ["static InitFromMsg(", "static InitFromObject(", "static InitFromPacket("].every((token) =>
+          body.includes(token),
+        ),
+    ),
+  );
+}
+if (protobufMessages.length === 1)
+  add(protobufTokens, [
+    bind("protobufMessage", protobufMessages[0].file, protobufMessages[0].node.id),
+  ]);
+// mobx-react-lite's useObserver(fn, name): the two-parameter function defaulting its name to
+// "observed". Its observer wrapper defaults the same name, so only the one that also builds the
+// reaction's store subscription is taken.
+const observerFile = [...client.chunks].find(([, source]) =>
+  source.includes("mobx-react-lite requires React with Hooks support"),
+)?.[0];
+if (observerFile) {
+  const hooks = declarations(observerFile).entries.filter(
+    ({ node, source }) =>
+      node.type === "FunctionDeclaration" &&
+      node.params.length === 2 &&
+      /[`"]observed[`"]/u.test(source) &&
+      source.includes("onStoreChange"),
+  );
+  if (hooks.length === 1)
+    add(
+      ["mobx-react-lite requires React with Hooks support"],
+      [bind("useObserver", observerFile, hooks[0].node.id)],
+    );
+}
+// Steam's virtual-keyboard input hook (ref, props): it attaches the keyboard to an input element
+// and hands the ref TakeFocusAndShowKeyboard.
+const keyboardHook = optional(
+  ["BIsElementValidForInput", "TakeFocusAndShowKeyboard", "ShowVirtualKeyboard"],
+  null,
+  (node) => node.type === "FunctionDeclaration" && node.params.length === 2,
+);
+if (keyboardHook)
+  add(
+    ["TakeFocusAndShowKeyboard", "BIsElementValidForInput", "CreateVirtualKeyboardRef"],
+    [bind("keyboardHook", keyboardHook.file, keyboardHook.node.id)],
+  );
+// The library's app filter class and its base, which both own the two evaluation methods.
+const appFilters = declarations(main).entries.filter(
+  ({ node, source }) =>
+    (node.type === "ClassDeclaration" || node.init?.type === "ClassExpression") &&
+    source.includes("MatchesScoredImpl") &&
+    source.includes("MatchesImpl"),
+);
+if (appFilters.length)
+  add(
+    ["MatchesScoredImpl", "MatchesImpl"],
+    appFilters.map((filter, index) => bind(`appFilter${index}`, main, filter.node.id)),
+  );
+// The play action's classes: the library availability gate finds a shortcut's play button by its
+// container and button classes and swaps Steam's green Play class for its disabled one. The build
+// passes the container and button as module constants and the two state classes inline: disabled
+// when the app has no action, green when the action is Play, Launch, Stream or Connect.
+const playAction = optional(
+  ["GetTextForRemoteClientAction", "ShowStreamingMenu", "m_elActionButtonRef"],
+  main,
+);
+if (playAction) {
+  const classCalls = [...walk(playAction.node)].filter(
+    (n) =>
+      n.type === "CallExpression" &&
+      property(n.arguments[1], "className")?.type === "CallExpression",
+  );
+  const containerCall = classCalls.find(
+    (n) =>
+      property(n.arguments[1], "children")?.type === "ArrayExpression" &&
+      [...walk(property(n.arguments[1], "children"))].some(
+        (c) => c.type === "MemberExpression" && c.property?.name === "m_elActionButtonRef",
+      ),
+  );
+  const buttonCall = classCalls.find((n) => {
+    const ref = property(n.arguments[1], "ref");
+    return ref?.type === "MemberExpression" && ref.property?.name === "m_elActionButtonRef";
+  });
+  const containerArgs = property(containerCall?.arguments[1], "className")?.arguments ?? [];
+  const buttonArgs = property(buttonCall?.arguments[1], "className")?.arguments ?? [];
+  const constants = containerArgs.filter((a) => a.type === "Identifier");
+  const conditional = (test) =>
+    containerArgs.filter(
+      (a) =>
+        a.type === "LogicalExpression" &&
+        a.operator === "&&" &&
+        test(a.left) &&
+        (a.right.type === "Literal" || a.right.type === "TemplateLiteral"),
+    );
+  const disabled = conditional((left) => left.type === "UnaryExpression" && left.operator === "!");
+  // Green follows the flag computed from the Play/Launch/Stream/Connect comparison.
+  const playFlags = new Set(
+    [...walk(playAction.node)]
+      .filter(
+        (n) =>
+          n.type === "VariableDeclarator" &&
+          n.id.type === "Identifier" &&
+          ["Play", "Launch", "Stream", "Connect"].every((word) => literal(n.init, word)),
+      )
+      .map((n) => n.id.name),
+  );
+  const green = conditional((left) => left.type === "Identifier" && playFlags.has(left.name));
+  const button = buttonArgs.filter((a) => a.type === "Identifier");
+  // The container's own className prop comes first and is a parameter, not a module constant.
+  const container = constants.filter((a) =>
+    declarations(main).entries.some((e) => e.node.id.name === a.name),
+  );
+  if (container.length === 1 && button.length >= 1 && disabled.length === 1 && green.length === 1) {
+    const buttonConstant = button.find((a) =>
+      declarations(main).entries.some((e) => e.node.id.name === a.name),
+    );
+    if (buttonConstant)
+      add(
+        ['PlayButtonContainer:"', 'ShutdownAppButton:"', 'ShowingStreaming:"'],
+        [
+          bind("PlayButtonContainer", main, container[0]),
+          bind("PlayButton", main, buttonConstant),
+          bind("Green", main, green[0].right),
+          bind("Disabled", main, disabled[0].right),
+        ],
+      );
+  }
 }
 const { channel, version } = client.identity;
 const output = {

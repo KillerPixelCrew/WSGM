@@ -63,8 +63,12 @@ internal sealed class LibraryTabManager(ConfigStore store)
     /// </remarks>
     private static string LibraryReadyProbe(bool requireTabClaim)
     {
+        // Steam's modules come from the webpack registry on older clients and from the toolkit's
+        // prepared ESM bindings on the Vite clients, which carry no webpack registry at all.
         return "(async()=>{const ns=" + SteamCef.JsString(SteamUiBridgeIdentity.Namespace) + ";"
-               + "const ready=()=>!!window.webpackChunksteamui&&window.appStore?.m_bIsInitialized===true"
+               + "const modules=()=>!!window.webpackChunksteamui"
+               + "||Array.isArray(window[Symbol.for('SteamUiToolkit.esmBindings.v1')]);"
+               + "const ready=()=>modules()&&window.appStore?.m_bIsInitialized===true"
                + (requireTabClaim ? "&&!!window.collectionStore&&!!window[ns]?.gate('wsgmLibraryTabs')" : "") + ";"
                + "const until=Date.now()+" +
                LibraryReadyProbeBudget.TotalMilliseconds.ToString(CultureInfo.InvariantCulture) +

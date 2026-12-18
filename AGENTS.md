@@ -112,6 +112,13 @@ The validation budget below overrides older gate recipes in skills and documenta
   confirm from wsgm.log (eng/check-steam-patch-health.mjs) that every patch reached Verified. A missing or ambiguous fingerprint, an
   Incompatible patch or one that never verifies is a defect to fix in the same task; never set it
   aside as unrelated or pre-existing. That is how silent Steam UI changes get caught.
+- Verified means a patch installed, not that its rows render. Before any release, and after any
+  Steam client update, take live CEF screenshots (after the Steam debugging preflight) of every
+  surface WSGM touches: each Quick Access tab, including Valve's own rows WSGM redraws such as
+  Performance's overlay level, every WSGM Settings page and every routed WSGM page. Compare them
+  with the previous release's screenshots or the UI baselines. A missing or empty row is a release
+  blocker. Never report Steam acceptance from logs, fingerprints or patch health alone; if the
+  screenshot pass did not run, say so and do not publish.
 - Do not automatically run eng/verify.ps1 for an initial feature, follow-up, PR or push. The full
   gate needs an explicit request, or a change to shared validation infrastructure that requires it.
   Name that concrete reason before starting; "there is a PR" or "broad impact" alone is insufficient.

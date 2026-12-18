@@ -1,5 +1,26 @@
 # WSGM changelog
 
+## 3.3.1 (2026-12-18)
+
+- The Performance tab in Quick Access shows Steam's overlay level, refresh rate, per-game profile
+  and reset rows again on the current Steam client (#308).
+- WSGM's custom library tabs appear in Steam's library again on the current Steam client.
+- Settings > Customization leads with WSGM's themes, UI sounds and boot movie again, with Steam's
+  startup movie and screensaver lists folded behind one row each.
+- Windows input keeps Steam's screensaver from starting, custom screensaver content loads, Notes
+  opens Steam's on-screen keyboard and unavailable shortcuts show a disabled Play button again on
+  the current Steam client.
+- The SD Card Manager page no longer crashes Big Picture when cards are tracked.
+- RetroArch installs whose settings use RetroArch's own folder paths repair again, and their saves,
+  states and system files move into WSGM's data folder.
+- Device rows no longer keep a "plugin runtime is not connected" message from WSGM's start once
+  their value is applied.
+- The controller status names the emulated controller instead of an internal target name.
+- The Steam fingerprint check now fails when a lookup has no binding on the current Steam client,
+  which is how these gaps went unnoticed in 3.3.0.
+
+[All changes since 3.3.0](https://github.com/KillerPixelCrew/WSGM/compare/3.3.0...3.3.1)
+
 ## 3.3.0 (2026-12-18)
 
 ### Firmware updates

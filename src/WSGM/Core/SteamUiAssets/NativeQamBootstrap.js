@@ -1476,7 +1476,7 @@
         !!value.prototype &&
         "SetChecked" in value.prototype &&
         "Toggle" in value.prototype &&
-        String(value).includes('"DialogCheckbox"'),
+        /["`]DialogCheckbox["`]/u.test(String(value)),
     );
     // The settings page's own fields: its section, its name/value row, the small button, the inline
     // list builder, the routed sidebar and Steam's confirm modal.
@@ -1896,7 +1896,7 @@
     const hooks = Object.keys(exports).filter((name) => {
       const value = exports[name];
       return (
-        typeof value === "function" && value.length === 2 && String(value).includes('"observed"')
+        typeof value === "function" && value.length === 2 && /["`]observed["`]/u.test(String(value))
       );
     });
     return hooks.length === 1 ? exports[hooks[0]] : null;
@@ -2524,6 +2524,14 @@
     incompatible: reason,
     facts,
   });
+  // Whether a source carries a token. A token quoted with double quotes, the way the webpack builds
+  // print a string literal, also matches the backtick-quoted literal the Vite builds print.
+  const steamSourceIncludes = (source, token) =>
+    source.includes(token) ||
+    (token.length > 1 &&
+      token.startsWith('"') &&
+      token.endsWith('"') &&
+      source.includes("`" + token.slice(1, -1) + "`"));
   // Whether every token is in a function's source. The source is taken once per function: a walk
   // over a mounted tree meets the same few component types thousands of times.
   const sourceTexts = new WeakMap();
@@ -2534,7 +2542,7 @@
       source = String(fn);
       sourceTexts.set(fn, source);
     }
-    return tokens.every((token) => source.includes(token));
+    return tokens.every((token) => steamSourceIncludes(source, token));
   };
   // @fragment icons.ts
   // Original 24\u00d724 glyphs for native Steam rows; filled with currentColor and sized by the host.
@@ -7251,7 +7259,7 @@
     if (!react.isValidElement(child) || typeof child.type !== "function") return false;
     const original = steamSettingsSectionHost.wrapped.get(child.type) ?? child.type;
     const source = String(original);
-    return tokens.every((token) => source.includes(token));
+    return tokens.every((token) => steamSourceIncludes(source, token));
   };
   // A Valve section with sections appended inside it, one wrapper per original and section key.
   const steamSettingsInto = (react, original, section) => {
@@ -18991,7 +18999,7 @@
           h(
             ui.dialogButton,
             { onClick: () => onOpen(card.contentId), onOKActionDescription: "Manage" },
-            cardManagerRow(h, card),
+            cardManagerRow(ui.react, card),
           ),
         actions: [
           // Steam's installed route table defines Settings.Storage as /settings/storage. This only

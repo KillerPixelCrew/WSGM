@@ -90,6 +90,13 @@ const ordered = [...fingerprints.values()].sort((a, b) =>
   a.locations[0].localeCompare(b.locations[0]),
 );
 
+// Lookups the asset makes only on a webpack client, each with the reason the ESM path needs none.
+const EsmSkipped = new Map([
+  [
+    JSON.stringify(["StandardTemplateContainer", "ShortTemplate", "TwoLine"]),
+    "the notices gate reads no class map on ESM and styles through the bound template",
+  ],
+]);
 const knownBuilds = readKnownBuilds(knownBuildsPath);
 const today = new Date().toISOString().slice(0, 10);
 const results = [];
@@ -122,6 +129,30 @@ const check = (clientRoot) => {
         failures = 0;
         console.log(
           `ESM: validated ${plan.groups.length} binding groups across ${plan.chunks.length} hashed chunks.`,
+        );
+        // Every lookup the asset makes must find exactly one group, matched as the runtime's ESM
+        // resolver matches: a group with exactly these tokens wins, otherwise any group holding them.
+        // A plan that validates against itself can still leave a lookup with nothing behind it.
+        for (const { tokens, locations } of ordered) {
+          const skipped = EsmSkipped.get(JSON.stringify(tokens));
+          if (skipped) {
+            console.log(`skipped   ${JSON.stringify(tokens)} (ESM plan): ${skipped}`);
+            continue;
+          }
+          const holds = (group) => tokens.every((token) => group.tokens.includes(token));
+          const exact = plan.groups.filter(
+            (group) => group.tokens.length === tokens.length && holds(group),
+          );
+          const matched = exact.length ? exact : plan.groups.filter(holds);
+          if (matched.length === 1) continue;
+          failures++;
+          console.log(
+            `${(matched.length ? "AMBIGUOUS" : "MISSING").padEnd(9)} ${JSON.stringify(tokens)} (ESM plan)`,
+          );
+          for (const location of locations) console.log(`          ${location}`);
+        }
+        console.log(
+          `${fingerprints.size} fingerprints against the ESM plan: ${failures ? `${failures} have no unique binding group` : "every one has exactly one binding group"}.`,
         );
       } catch (error) {
         console.log(`FAIL ESM: ${error.message}`);

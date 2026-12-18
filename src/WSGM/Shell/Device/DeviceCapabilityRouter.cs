@@ -368,8 +368,10 @@ internal sealed class DeviceCapabilityRouter : IAsyncDisposable
                 RequestedValue = value,
                 Deadline = Deadline.After(timeout > TimeSpan.Zero ? timeout : TimeSpan.FromSeconds(5))
             };
-            _commands.Begin(key, commandId);
-
+            // A command refused before it reaches a runtime changes nothing on the device, so it is
+            // never recorded as the capability's last result. Startup applies the profile while the
+            // attached runtime is still starting; recording that refusal left a row showing "not
+            // connected" after the next pass found the value already in force.
             if (!_connected || _client is not { IsActive: true })
             {
                 client = null!;
@@ -379,6 +381,7 @@ internal sealed class DeviceCapabilityRouter : IAsyncDisposable
                         : "The graphics plugin is not connected.", true);
             }
 
+            _commands.Begin(key, commandId);
             client = _client;
             if (!_descriptors.TryGetValue(key, out var descriptor))
             {

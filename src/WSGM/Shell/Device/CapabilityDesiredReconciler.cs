@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using WSGM.Core;
+using WSGM.Device.Sdk.Capabilities;
 
 namespace WSGM.Shell;
 
@@ -98,6 +99,18 @@ internal static class CapabilityDesiredReconciler
             if (result.Outcome.IsApplied())
             {
                 applied++;
+                continue;
+            }
+
+            // The runtime was attached but not running yet, so nothing reached the device. The pass that
+            // runs once the device is active applies the value.
+            if (result.Outcome is CommandOutcome.Rejected
+                && result.Reason is { Code: CapabilityReasonCode.HostUnavailable, Retryable: true })
+            {
+                skipped++;
+                Log.Info(
+                    $"Desired value deferred for {Name(view)} ({pass.Label}, {reason}): "
+                    + $"{result.Reason.Detail}");
                 continue;
             }
 

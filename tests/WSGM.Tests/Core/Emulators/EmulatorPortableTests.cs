@@ -7,6 +7,46 @@ namespace WSGM.Tests.Core;
 public sealed class EmulatorPortableTests
 {
     [Fact]
+    public void RetroArchColonPathsResolveUnderItsOwnFolderAndNoLongerBreakTheRepair()
+    {
+        using var temporary = new TemporaryDirectory();
+        var installed = Installation(temporary.Root, "retroarch", "current");
+        var program = Path.GetDirectoryName(installed.ExecutablePath)!;
+
+        Assert.Equal(Path.Combine(program, "saves"),
+            EmulatorPortable.RetroArchPath(installed, installed.DataPath, ":\\saves"));
+        Assert.Equal(Path.Combine(program, "config"),
+            EmulatorPortable.RetroArchPath(installed, installed.DataPath, ":/config"));
+        Assert.Equal(Path.Combine(installed.DataPath, "saves"),
+            EmulatorPortable.RetroArchPath(installed, installed.DataPath, "saves"));
+
+        // RetroArch run with its defaults writes ":\" paths into the data config and its data into its own
+        // folder. Reading those values threw before any repair; now the repair moves that data into place.
+        EmulatorDataBinding.Configure(installed);
+        var config = Path.Combine(installed.DataPath, "retroarch.cfg");
+        foreach (var (key, folder) in new[]
+                 {
+                     ("system_directory", "system"), ("savefile_directory", "saves"),
+                     ("savestate_directory", "states"), ("rgui_config_directory", "config"),
+                     ("playlist_directory", "playlists")
+                 })
+        {
+            IniFile.SetValue(config, key, "\":\\" + folder + "\"");
+            Directory.CreateDirectory(Path.Combine(program, folder));
+        }
+
+        Write(program, "saves/game.srm", "progress");
+        Assert.Throws<InvalidDataException>(() => EmulatorPortable.Verify(installed));
+
+        var repaired = EmulatorPortableSetup.Prepare(installed, installed.DataPath, installed, CancellationToken.None,
+            false, () => []);
+        EmulatorDataBinding.Configure(repaired);
+        EmulatorPortable.Verify(repaired);
+
+        Assert.Equal("progress", File.ReadAllText(Path.Combine(repaired.DataPath, "saves", "game.srm")));
+    }
+
+    [Fact]
     public void PreviousDataDisappearingAfterPreflightCannotActivateAnEmptyPortableTree()
     {
         using var temporary = new TemporaryDirectory();

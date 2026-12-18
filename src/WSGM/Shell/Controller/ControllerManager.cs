@@ -406,7 +406,7 @@ internal sealed class ControllerManager : IAsyncDisposable
 
         return SetState(
             ControllerManagementState.Active,
-            $"Managed target {resolved.Target} is active ({resolved.Source}).");
+            ActiveMessage(resolved.Target));
     }
 
     /// <summary>Unplugs the virtual USB controller during Modern Standby while retaining physical ownership.</summary>
@@ -861,7 +861,7 @@ internal sealed class ControllerManager : IAsyncDisposable
                 .ConfigureAwait(false);
             return SetState(
                 ControllerManagementState.Active,
-                $"Managed target {resolved.Target} is active ({resolved.Source}).");
+                ActiveMessage(resolved.Target));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -929,6 +929,15 @@ internal sealed class ControllerManager : IAsyncDisposable
         {
             MotionWantedChanged?.Invoke(wanted);
         }
+    }
+
+    /// <summary>The status a running virtual controller shows in Settings, Steam and the Overlay.</summary>
+    /// <param name="target">The target in effect.</param>
+    /// <returns>The status, naming the target as its choice does.</returns>
+    internal static string ActiveMessage(ManagedControllerTarget target)
+    {
+        var label = DeviceHostRows.Targets.FirstOrDefault(entry => entry.Target == target).Label;
+        return $"The {label ?? target.ToString()} controller is active.";
     }
 
     private ControllerManagerStatus SetState(ControllerManagementState state, string detail)

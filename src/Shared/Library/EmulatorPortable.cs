@@ -140,17 +140,17 @@ internal static class EmulatorPortable
 
         if (installed.DefinitionId == "retroarch")
         {
-            VerifyRetroArchConfig(Path.Combine(installed.DataPath, "retroarch.cfg"), installed.DataPath, true);
+            VerifyRetroArchConfig(Path.Combine(installed.DataPath, "retroarch.cfg"), installed, true);
             var overrides = IniFile
                 .ReadValue(Path.Combine(installed.DataPath, "retroarch.cfg"), "rgui_config_directory")?.Trim('"');
             if (!string.IsNullOrWhiteSpace(overrides))
             {
-                var directory = Path.GetFullPath(Path.Combine(installed.DataPath, overrides));
+                var directory = RetroArchPath(installed, installed.DataPath, overrides);
                 if (Directory.Exists(directory))
                 {
                     foreach (var config in ConfigFiles(directory))
                     {
-                        VerifyRetroArchConfig(config, installed.DataPath, false);
+                        VerifyRetroArchConfig(config, installed, false);
                     }
                 }
             }
@@ -442,7 +442,7 @@ internal static class EmulatorPortable
                         throw new InvalidDataException("A RetroArch override is outside its portable data folder.");
                     }
 
-                    VerifyRetroArchConfig(path, installed.DataPath, false);
+                    VerifyRetroArchConfig(path, installed, false);
                 }
             }
 
@@ -559,8 +559,29 @@ internal static class EmulatorPortable
         return arguments;
     }
 
-    private static void VerifyRetroArchConfig(string config, string data, bool required)
+    /// <summary>Resolves a path value read from a RetroArch config.</summary>
+    /// <param name="installation">Installation whose executable folder a leading <c>:</c> names.</param>
+    /// <param name="baseDirectory">Folder a plain relative value is relative to.</param>
+    /// <param name="value">The configured value.</param>
+    /// <returns>The full path.</returns>
+    /// <remarks>
+    ///     RetroArch writes <c>:\saves</c> for a path under its own folder. Joined onto another folder
+    ///     that prefix is not a valid Windows path: reading it threw before any portable repair ran.
+    /// </remarks>
+    internal static string RetroArchPath(EmulatorInstallation installation, string baseDirectory, string value)
     {
+        if (value.Length >= 2 && value[0] == ':' && value[1] is '\\' or '/')
+        {
+            var program = Path.GetDirectoryName(installation.ExecutablePath) ?? baseDirectory;
+            return Path.GetFullPath(Path.Combine(program, value[2..]));
+        }
+
+        return Path.GetFullPath(Path.Combine(baseDirectory, value));
+    }
+
+    private static void VerifyRetroArchConfig(string config, EmulatorInstallation installed, bool required)
+    {
+        var data = installed.DataPath;
         if (!IsUnder(data, config))
         {
             throw new InvalidDataException("The RetroArch configuration redirects outside its portable data folder.");
@@ -580,7 +601,7 @@ internal static class EmulatorPortable
             }
 
             if (string.IsNullOrWhiteSpace(value) || value == "default" ||
-                !IsUnder(data, Path.GetFullPath(Path.Combine(data, value))))
+                !IsUnder(data, RetroArchPath(installed, data, value)))
             {
                 throw new InvalidDataException(
                     $"RetroArch {key} must name a path inside its portable data folder. Configure it before registering, or use Repair for a managed install.");
