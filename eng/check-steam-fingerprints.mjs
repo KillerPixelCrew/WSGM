@@ -99,10 +99,15 @@ const check = (clientRoot) => {
   const { modules, identity } = client;
   console.log(`== ${clientRoot}`);
   if (client.format === "esm") {
-    const plan = JSON.parse(readFileSync(esmBindingsPath, "utf8"));
+    const { plans } = JSON.parse(readFileSync(esmBindingsPath, "utf8"));
     const entry = client.entries.map(([name, hash]) => `/${name}?contenthash=${hash}`);
+    const plan =
+      entry.length === 1 ? plans.find((candidate) => candidate.entry === entry[0]) : null;
+    // The recorded client identity labels a plan; the entry, chunks and groups are what must match.
+    const comparable = ({ entry: planEntry, chunks, groups }) =>
+      JSON.stringify({ entry: planEntry, chunks, groups });
     let failures = 1;
-    if (entry.length === 1 && entry[0] === plan.entry) {
+    if (plan) {
       try {
         const indexed = JSON.parse(
           execFileSync(
@@ -111,7 +116,7 @@ const check = (clientRoot) => {
             { encoding: "utf8" },
           ),
         );
-        if (JSON.stringify(indexed) !== JSON.stringify(plan)) {
+        if (comparable(indexed) !== comparable(plan)) {
           throw new Error("The source-derived binding plan has changed.");
         }
         failures = 0;
@@ -122,7 +127,9 @@ const check = (clientRoot) => {
         console.log(`FAIL ESM: ${error.message}`);
       }
     } else {
-      console.log(`UNSUPPORTED ESM entry (${entry.join(", ")}); no matching binding plan.`);
+      console.log(
+        `UNSUPPORTED ESM entry (${entry.join(", ")}); no matching binding plan. Audit the build, then add it with node eng/build-steam-esm-bindings.mjs <client> src/WSGM/Core/SteamUiAssets/SteamEsmBindings.json.`,
+      );
     }
     if (
       !failures &&
