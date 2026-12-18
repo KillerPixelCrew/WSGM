@@ -1,15 +1,16 @@
 using Avalonia.Automation.Peers;
 using Avalonia.Automation.Provider;
+using Avalonia.Headless.XUnit;
 using WSGM.Controls;
 using WSGM.Device.Sdk.Capabilities;
 using WSGM.Overlay;
 using WSGM.Shell;
 
-namespace WSGM.Tests.Overlay;
+namespace WSGM.UiTests.Overlay;
 
 public sealed class DeviceSliderReadbackTests
 {
-    [Fact]
+    [AvaloniaFact]
     public void UnknownValueIsNotPresentedAsAMinimumOrWrittenDuringRefresh()
     {
         var writes = 0;
@@ -23,7 +24,7 @@ public sealed class DeviceSliderReadbackTests
         Assert.True(row.HasPendingUserChange);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void AnUnknownValueHasNoThumbAndAnnouncesUnknownUntilTheUserMovesIt()
     {
         DeviceSliderRow row = new("hue", "Hue", "", 0, 359, 1, CapabilityUnit.None, null, true, _ => { });
@@ -47,7 +48,7 @@ public sealed class DeviceSliderReadbackTests
         Assert.False(slider.IsValueUnknown);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void AKnownValueIsReadWithItsUnitRatherThanAsAPercentageOfTheRange()
     {
         DeviceSliderRow row = new("power", "Sustained power", "", 5, 30, 1, CapabilityUnit.Watt, 17, true, _ => { });
@@ -63,7 +64,7 @@ public sealed class DeviceSliderReadbackTests
             peer.GetProvider<IValueProvider>()!.Value);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void ASliderWithoutValueTextKeepsItsRangeValue()
     {
         UnknownValueSlider slider = new() { Minimum = 0, Maximum = 100, Value = 40 };
@@ -72,7 +73,7 @@ public sealed class DeviceSliderReadbackTests
         Assert.Null(peer.GetProvider<IValueProvider>());
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void ProgrammaticReadbackUpdatesTheSameSliderWithoutSchedulingAWrite()
     {
         var writes = 0;

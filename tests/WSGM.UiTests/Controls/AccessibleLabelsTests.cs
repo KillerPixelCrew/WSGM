@@ -1,13 +1,14 @@
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
 using WSGM.Controls;
 
-namespace WSGM.Tests.Controls;
+namespace WSGM.UiTests.Controls;
 
 /// <summary>An editor without an accessible name takes the title of the row it sits in.</summary>
 public sealed class AccessibleLabelsTests
 {
-    [Fact]
+    [AvaloniaFact]
     public void ASettingsRowSwitchIsNamedByItsTitleAndDescribedByItsCaption()
     {
         var (row, title, toggle) = SettingsRow("Start Steam unelevated", "Runs Steam at normal integrity.",
@@ -24,7 +25,7 @@ public sealed class AccessibleLabelsTests
         Assert.Equal("Start Steam at normal integrity", AutomationProperties.GetName(toggle));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void AnExplicitNameIsKept()
     {
         ComboBox combo = new();
@@ -36,7 +37,7 @@ public sealed class AccessibleLabelsTests
         Assert.Equal("Launch mode for new Game Library titles", AutomationProperties.GetName(combo));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void ATextButtonKeepsItsTextAndSaysWhichRowItActsOn()
     {
         Button open = new() { Content = "Open" };
@@ -48,7 +49,7 @@ public sealed class AccessibleLabelsTests
         Assert.Equal("Library", AutomationProperties.GetHelpText(open));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void AnEditorInARowWithoutATitleDoesNotTakeANeighboursTitle()
     {
         StackPanel group = new();
@@ -62,7 +63,7 @@ public sealed class AccessibleLabelsTests
         Assert.False(untitled.IsSet(AutomationProperties.NameProperty));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void AnEditorInsideAGroupOfTitledRowsIsNotNamedAfterOneOfThem()
     {
         StackPanel group = new();
@@ -78,7 +79,7 @@ public sealed class AccessibleLabelsTests
         Assert.False(toggle.IsSet(AutomationProperties.NameProperty));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void ALabelJustBeforeAnEditorNamesIt()
     {
         StackPanel field = new();

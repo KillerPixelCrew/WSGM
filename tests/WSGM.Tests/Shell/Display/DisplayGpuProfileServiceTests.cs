@@ -183,16 +183,22 @@ public sealed class DisplayGpuProfileServiceTests
             return true;
         });
         await using var audio = new AudioProfileService(new CoreAudioProfileOperations());
-        IReadOnlyList<DisplayGpuPreference> applied = [];
+        // The originals are restored first, then the explicit desktop controls on top; the last write of
+        // each control is what the display keeps.
+        Dictionary<string, string?> effective = [];
         Assert.True(await GameModeReturnRecovery.RestorePendingAsync(store.Store, CancellationToken.None, audio,
             applyGraphics: (preferences, _) =>
             {
-                applied = preferences;
+                foreach (var preference in preferences)
+                {
+                    effective[preference.CapabilityId] = preference.Value.Text;
+                }
+
                 return Task.FromResult(true);
             }));
-        Assert.Equal(2, applied.Count);
-        Assert.Equal("10", applied.Single(item => item.CapabilityId == depth.CapabilityId).Value.Text);
-        Assert.Equal("off", applied.Single(item => item.CapabilityId == dithering.CapabilityId).Value.Text);
+        Assert.Equal(2, effective.Count);
+        Assert.Equal("10", effective[depth.CapabilityId]);
+        Assert.Equal("off", effective[dithering.CapabilityId]);
     }
 
     [Fact]
