@@ -5,6 +5,7 @@ using SharpCompress.Writers;
 using SharpCompress.Writers.SevenZip;
 using WSGM.Core;
 using WSGM.Testing;
+using WSGM.Tests.Fakes;
 
 namespace WSGM.Tests.Core;
 
@@ -99,5 +100,73 @@ public sealed class EmulatorPackagesTests
         Assert.Equal(hash, await packages.RestoreArchiveAsync(installation, installation.PackageName, destination,
             "https://invalid.example/pruned-nightly-RetroArch.7z", "", CancellationToken.None));
         Assert.Equal(bytes, File.ReadAllBytes(destination));
+    }
+
+    [Fact]
+    public async Task ACoreRebuiltBeforeItsChecksumIsPublishedKeepsTheVerifiedPreviousBuild()
+    {
+        using var temporary = new TemporaryDirectory();
+        var previousDll = Write(temporary.GetPath("previous/cores/a_libretro.dll"), "previous build");
+        var previous = new EmulatorCore
+        {
+            Id = "a_libretro", Name = "A", Path = previousDll,
+            Sha256 = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(previousDll)))
+        };
+        using var client = new DownloadClient(new StubHttpMessageHandler(request => Buildbot(request.RequestUri!)));
+        var packages = new EmulatorPackages(client);
+        var program = temporary.GetPath("program");
+        Directory.CreateDirectory(temporary.GetPath("downloads"));
+        Directory.CreateDirectory(temporary.GetPath("downloads-fresh"));
+
+        // The buildbot lists yesterday's CRC32 for a core it rebuilt today.
+        var cores = await packages.InstallCoresAsync("https://bot.example/cores/", "https://bot.example/assets/",
+            program, temporary.GetPath("downloads"), temporary.GetPath("data"), _ => { }, CancellationToken.None,
+            [previous]);
+
+        var kept = Assert.Single(cores);
+        Assert.Equal(Path.Combine(program, "cores", "a_libretro.dll"), kept.Path);
+        Assert.Equal("previous build", File.ReadAllText(kept.Path));
+        Assert.Equal(previous.Sha256, kept.Sha256);
+
+        var first = await Assert.ThrowsAsync<InvalidDataException>(() => packages.InstallCoresAsync(
+            "https://bot.example/cores/", "https://bot.example/assets/", temporary.GetPath("fresh"),
+            temporary.GetPath("downloads-fresh"), temporary.GetPath("data"), _ => { }, CancellationToken.None));
+        Assert.Contains("has not published its checksum yet", first.Message);
+    }
+
+    private static HttpResponseMessage Buildbot(Uri uri)
+    {
+        var path = uri.AbsolutePath;
+        var body = path switch
+        {
+            "/cores/.index" => "a_libretro.dll.zip"u8.ToArray(),
+            "/cores/.index-extended" => "2026-12-18 deadbeef a_libretro.dll.zip"u8.ToArray(),
+            "/cores/a_libretro.dll.zip" => Zip("a_libretro.dll", "rebuilt today"),
+            _ when path.StartsWith("/assets/", StringComparison.Ordinal) => Zip("a_libretro.info",
+                "display_name = \"A\""),
+            _ => null
+        };
+        return body is null
+            ? new HttpResponseMessage(System.Net.HttpStatusCode.NotFound)
+            : new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(body) };
+    }
+
+    private static byte[] Zip(string name, string contents)
+    {
+        using var buffer = new MemoryStream();
+        using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, true))
+        {
+            using var entry = new StreamWriter(archive.CreateEntry(name).Open());
+            entry.Write(contents);
+        }
+
+        return buffer.ToArray();
+    }
+
+    private static string Write(string path, string contents)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, contents);
+        return path;
     }
 }

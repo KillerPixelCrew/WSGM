@@ -149,6 +149,7 @@ internal sealed class EmulatorReleases(DownloadClient client)
 
         var uri = DownloadClient.Https(url);
         var name = Uri.UnescapeDataString(Path.GetFileName(uri.AbsolutePath));
+        hash = await RollingGitHubDigestAsync(uri, name, cancellationToken).ConfigureAwait(false) ?? hash;
         var notes = JsonRead.StringOrNumber(root, "homepage");
         var extract = JsonRead.StringOrNumber(package, "extract_dir");
         if (extract.Length == 0)
@@ -158,6 +159,55 @@ internal sealed class EmulatorReleases(DownloadClient client)
 
         return new EmulatorRelease(version, version + ":" + hash.ToLowerInvariant(), notes, "Scoop",
             new ReleaseAsset(name, url, hash), extract);
+    }
+
+    /// <summary>
+    ///     The SHA-256 GitHub publishes for a Scoop package served from a rolling GitHub release tag, or null when
+    ///     the package is not one.
+    /// </summary>
+    /// <param name="uri">The package URL from the Scoop manifest.</param>
+    /// <param name="name">The package file name.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>GitHub's digest for that exact asset, or null.</returns>
+    /// <remarks>
+    ///     DuckStation re-uploads its files under the fixed <c>latest</c> and <c>preview</c> tags. Scoop
+    ///     refreshes its manifest hours later, so between the two every update failed its SHA-256 check
+    ///     (2026-12-19: preview rebuilt at 10:47, manifest still on the previous hash). GitHub's own
+    ///     digest describes the file it serves at that URL, the same trust the GitHub provider uses. A
+    ///     versioned tag keeps the manifest's hash.
+    /// </remarks>
+    private async Task<string?> RollingGitHubDigestAsync(Uri uri, string name, CancellationToken cancellationToken)
+    {
+        var match = Regex.Match(uri.AbsoluteUri,
+            "^https://github[.]com/([^/]+)/([^/]+)/releases/download/(latest|preview|nightly|continuous)/[^/]+$",
+            RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        var endpoint = "https://api.github.com/repos/" + match.Groups[1].Value + "/" + match.Groups[2].Value
+                       + "/releases/tags/" + match.Groups[3].Value;
+        using var document = JsonDocument.Parse(await client.TextAsync(endpoint, cancellationToken)
+            .ConfigureAwait(false));
+        if (!document.RootElement.TryGetProperty("assets", out var assets) ||
+            assets.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        foreach (var asset in assets.EnumerateArray())
+        {
+            var digest = JsonRead.StringOrNumber(asset, "digest");
+            if (JsonRead.StringOrNumber(asset, "name") == name &&
+                digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) &&
+                Regex.IsMatch(digest[7..], "^[a-fA-F0-9]{64}$"))
+            {
+                return digest[7..].ToLowerInvariant();
+            }
+        }
+
+        return null;
     }
 
     private async Task<EmulatorRelease> BuildbotAsync(EmulatorSource source, string architecture,

@@ -142,7 +142,8 @@ internal sealed class EmulatorPackages(DownloadClient client)
 
     public async Task<EmulatorCore[]> InstallCoresAsync(string coreRoot, string assetRoot, string programRoot,
         string downloadRoot,
-        string dataRoot, Action<string> progress, CancellationToken cancellationToken)
+        string dataRoot, Action<string> progress, CancellationToken cancellationToken,
+        IReadOnlyList<EmulatorCore>? previousCores = null)
     {
         var plain = await client.TextAsync(coreRoot + ".index", cancellationToken).ConfigureAwait(false);
         var names = plain.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
@@ -203,16 +204,28 @@ internal sealed class EmulatorPackages(DownloadClient client)
                 }
 
                 var digests = CoreDigests(dlls[0]);
+                var target = Path.Combine(programRoot, "cores", expectedName);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                var id = Path.GetFileNameWithoutExtension(expectedName);
                 if (crcs.TryGetValue(name, out var expectedCrc) && !digests.Crc.Equals(expectedCrc,
                         StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new InvalidDataException("The Libretro core changed or failed its upstream CRC32: " + name);
+                    // The buildbot rebuilds cores before it republishes .index-extended, so a fresh core can
+                    // fail its listed CRC32 for hours. An unverified build is never installed; the core keeps
+                    // its previous build when that file still matches the digest recorded at its install.
+                    var kept = KeepPreviousCore(previousCores, id, target);
+                    if (kept is null)
+                    {
+                        throw new InvalidDataException("Libretro rebuilt the " + id
+                            + " core but has not published its checksum yet. Try again later; the installed version is kept.");
+                    }
+
+                    cores[index] = kept;
+                    progress($"RetroArch: kept the previous {id} core until Libretro publishes its checksum");
+                    return;
                 }
 
-                var target = Path.Combine(programRoot, "cores", expectedName);
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 File.Copy(dlls[0], target, true);
-                var id = Path.GetFileNameWithoutExtension(expectedName);
                 var info = infoFiles.GetValueOrDefault(id);
                 var fields = info is null ? new Dictionary<string, string>() : Info(File.ReadAllText(info));
                 cores[index] = new EmulatorCore
@@ -281,6 +294,24 @@ internal sealed class EmulatorPackages(DownloadClient client)
         }
 
         return systems.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    /// <summary>Copies a previously installed core whose file still matches its recorded SHA-256.</summary>
+    /// <param name="previousCores">The cores of the installation being replaced, or null on a first install.</param>
+    /// <param name="id">The core's identifier.</param>
+    /// <param name="target">Where the new version keeps the core.</param>
+    /// <returns>The kept core at its new path, or null when no verified previous build exists.</returns>
+    private static EmulatorCore? KeepPreviousCore(IReadOnlyList<EmulatorCore>? previousCores, string id, string target)
+    {
+        var previous = previousCores?.FirstOrDefault(core => core.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+        if (previous is null || previous.Sha256.Length == 0 || !File.Exists(previous.Path) ||
+            !CoreDigests(previous.Path).Sha.Equals(previous.Sha256, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        File.Copy(previous.Path, target, true);
+        return previous with { Path = target };
     }
 
     private static (string Crc, string Sha) CoreDigests(string path)

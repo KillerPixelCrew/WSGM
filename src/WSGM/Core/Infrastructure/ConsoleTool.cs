@@ -20,6 +20,9 @@ internal static class ConsoleTool
     // captured output is given up on.
     private const int DrainTimeoutMs = 2000;
 
+    // How long a tool killed at its deadline may take to exit before the caller continues.
+    private static readonly TimeSpan KillGrace = TimeSpan.FromSeconds(10);
+
     /// <summary>Runs an owned console process with a relative wait budget and bounded output capture.</summary>
     /// <param name="exe">Executable path; use <see cref="System32" /> for Windows utilities.</param>
     /// <param name="arguments">Already-quoted command line passed to the executable.</param>
@@ -272,10 +275,13 @@ internal static class ConsoleTool
         DateTimeOffset deadline,
         CancellationToken cancellationToken)
     {
+        // A tool killed at the deadline is still exiting when the deadline has passed. Returning at once
+        // let callers delete or replace files the process still held: an emulator update probe that
+        // opened Eden's window failed with access denied instead of its real result.
         var remaining = deadline - DateTimeOffset.UtcNow;
-        if (remaining <= TimeSpan.Zero)
+        if (remaining < KillGrace)
         {
-            return;
+            remaining = KillGrace;
         }
 
         using var exitCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

@@ -545,7 +545,7 @@ public sealed partial class EmulatorManager : IDisposable
                         .ConfigureAwait(false)
                     : await _packages.InstallCoresAsync(release.CoreIndexUrl, release.CoreAssetsUrl, actualProgram,
                         downloads, data,
-                        SetStatus, cancellationToken).ConfigureAwait(false);
+                        SetStatus, cancellationToken, previous?.Cores).ConfigureAwait(false);
             }
 
             if (definition.DataPolicy.NativeRoots.Length > 0)

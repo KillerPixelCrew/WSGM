@@ -48,7 +48,7 @@ internal static class EmulatorUpdateSequence
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                failed.Add(next.Name + ": " + ex.Message);
+                failed.Add(next.Name + ": " + Reason(next.Name, ex));
             }
         }
 
@@ -57,6 +57,28 @@ internal static class EmulatorUpdateSequence
             failed, Outcome(updated, failed, remaining)) { Cancelled = stoppedAt >= 0 };
         publish(result);
         return result;
+    }
+
+    /// <summary>Why one emulator was not updated, in words a user can act on.</summary>
+    /// <param name="name">The emulator's name.</param>
+    /// <param name="failure">What the update threw.</param>
+    /// <returns>The reason.</returns>
+    /// <remarks>
+    ///     WSGM ships without the runtime's exception texts, so an access failure would otherwise read as
+    ///     a resource key such as UnauthorizedAccess_IODenied_Path.
+    /// </remarks>
+    internal static string Reason(string name, Exception failure)
+    {
+        return failure is UnauthorizedAccessException
+            ? $"Windows denied access to one of its files. Close {name} if it is open, then try again."
+            : failure.Message;
+    }
+
+    // One failure's reason closes as a sentence, so the next emulator's name does not run into it.
+    private static string Sentence(string reason)
+    {
+        var trimmed = reason.TrimEnd();
+        return trimmed.Length == 0 || trimmed[^1] is '.' or '!' or '?' ? trimmed : trimmed + ".";
     }
 
     /// <summary>What the run did, for the banner and the status line; a partial failure is never worded as success.</summary>
@@ -78,7 +100,7 @@ internal static class EmulatorUpdateSequence
             var split = failure.IndexOf(": ", StringComparison.Ordinal);
             parts.Add(split < 0
                 ? failure + " was not updated."
-                : failure[..split] + " was not updated: " + failure[(split + 2)..]);
+                : failure[..split] + " was not updated: " + Sentence(failure[(split + 2)..]));
         }
 
         if (remaining.Count > 0)

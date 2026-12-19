@@ -56,6 +56,21 @@ public sealed class EmulatorUpdateSequenceTests
     }
 
     [Fact]
+    public async Task AccessFailuresReadAsActionsAndEachFailureEndsItsSentence()
+    {
+        var result = await EmulatorUpdateSequence.RunAsync(Updates, (update, _) => update.InstallationId switch
+        {
+            "retroarch" => Task.FromException(new InvalidDataException("The core failed its checksum: x.zip")),
+            "cemu" => Task.FromException(new UnauthorizedAccessException("UnauthorizedAccess_IODenied_Path")),
+            _ => Task.CompletedTask
+        }, _ => { }, CancellationToken.None);
+
+        Assert.Equal("Updated Dolphin 2506. RetroArch was not updated: The core failed its checksum: x.zip. "
+                     + "Cemu was not updated: Windows denied access to one of its files. Close Cemu if it is open, "
+                     + "then try again.", result.Outcome);
+    }
+
+    [Fact]
     public async Task CancellationStopsBeforeTheNextUpdateAndNamesWhatWasNotReached()
     {
         using CancellationTokenSource cancellation = new();

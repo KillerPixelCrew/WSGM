@@ -48,6 +48,24 @@ public sealed class ConsoleToolTests
         Assert.True(process.Disposed);
     }
 
+    [Fact]
+    public async Task RunAsync_DeadlineKill_WaitsForTheProcessToExitBeforeReturning()
+    {
+        var process = new SlowExitConsoleToolProcess();
+
+        var result = await ConsoleTool.RunAsync(
+            "inert-test-tool.exe",
+            "--version",
+            DateTimeOffset.UtcNow + TimeSpan.FromMilliseconds(50),
+            _ => process,
+            CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+
+        // The caller deletes files the tool held, so it must not continue while the tool is exiting.
+        Assert.Equal(ConsoleToolRunOutcome.Unknown, result.Outcome);
+        Assert.Equal(1, process.KillCalls);
+        Assert.True(process.Exited);
+    }
+
     [Theory]
     [InlineData("", "")]
     [InlineData("/run", "/run")]
@@ -56,6 +74,39 @@ public sealed class ConsoleToolTests
     public void FirstTokenReturnsTheLeadingSpaceDelimitedToken(string arguments, string expected)
     {
         Assert.Equal(expected, ConsoleTool.FirstToken(arguments));
+    }
+
+    // A window-owning tool: it never exits by itself and takes a moment to exit once killed.
+    private sealed class SlowExitConsoleToolProcess : IConsoleToolProcess
+    {
+        private readonly TaskCompletionSource _exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        internal int KillCalls { get; private set; }
+
+        internal bool Exited => _exit.Task.IsCompleted;
+
+        public int ExitCode => throw new InvalidOperationException("No exit code is available.");
+
+        public Task<string> ReadOutputAsync()
+        {
+            return Task.FromResult("");
+        }
+
+        public Task WaitForExitAsync(CancellationToken cancellationToken)
+        {
+            return _exit.Task.WaitAsync(cancellationToken);
+        }
+
+        public void KillTree()
+        {
+            KillCalls++;
+            _ = Task.Delay(TimeSpan.FromMilliseconds(300)).ContinueWith(_ => _exit.TrySetResult(),
+                TaskScheduler.Default);
+        }
+
+        public void Dispose()
+        {
+        }
     }
 
     private sealed class FaultingConsoleToolProcess : IConsoleToolProcess

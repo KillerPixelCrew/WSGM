@@ -1071,7 +1071,7 @@
       "executableNames": ["eden.exe"],
       "launchArguments": ["--fullscreen", "{rom}"],
       "packageType": "zip",
-      "validationArguments": ["--version"],
+      "validationArguments": ["{portable-layout}"],
       "sources": {
         "stable": {
           "provider": "Scoop",
