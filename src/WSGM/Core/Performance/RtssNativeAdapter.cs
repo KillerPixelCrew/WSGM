@@ -26,6 +26,7 @@ internal sealed class RtssNativeAdapter : IRtssAdapter
     private readonly RtssDiscovery _discovery;
     private readonly RtssOsdRenderer _osd;
     private RtssProfileApi? _api;
+    private string _profilesDirectory = "";
     private bool _disposed;
     private long _generation;
     private RtssProbe? _lastProbe;
@@ -224,12 +225,12 @@ internal sealed class RtssNativeAdapter : IRtssAdapter
             return new RtssApplyResult(false, "RTSS rejected the performance-profile value.");
         }
 
-        api.SaveProfile(request.RtssProfileName);
+        SaveProfile(api, request.RtssProfileName);
         api.UpdateProfiles();
         return new RtssApplyResult(true, null);
     }
 
-    private static bool TryEnableOverlayPresentation(
+    private bool TryEnableOverlayPresentation(
         RtssProfileApi api,
         IReadOnlyList<string> profiles,
         out string? refusal)
@@ -251,7 +252,7 @@ internal sealed class RtssNativeAdapter : IRtssAdapter
                 return false;
             }
 
-            api.SaveProfile(profile);
+            SaveProfile(api, profile);
             changedProfiles.Add(profile);
         }
 
@@ -359,7 +360,64 @@ internal sealed class RtssNativeAdapter : IRtssAdapter
         var library = Path.Combine(directory, RtssDiscovery.ProfileApiName);
         _api = new RtssProfileApi(library);
         _generation = probe.Generation;
-        DisableReflexInjection(_api, Path.Combine(directory, "Profiles", "Global"));
+        _profilesDirectory = Path.Combine(directory, "Profiles");
+        DisableReflexInjection(_api, Path.Combine(_profilesDirectory, "Global"));
+        EnforceDetours(_api, _profilesDirectory);
+    }
+
+    // Saves a profile through RTSS's API, then puts Detours hooking back: SaveProfile writes RTSS's
+    // defaults for the keys it does not know, UseDetours=0 among them.
+    private void SaveProfile(RtssProfileApi api, string profile)
+    {
+        api.SaveProfile(profile);
+        try
+        {
+            RtssProfileSettings.EnforceDetours(ProfilePath(profile));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Log.Warn($"RTSS Detours hooking could not be kept on for {ProfileLabel(profile)}: {ex.Message}");
+        }
+    }
+
+    private string ProfilePath(string profile)
+    {
+        return Path.Combine(_profilesDirectory, profile.Length == 0 ? "Global" : profile + ".cfg");
+    }
+
+    // Once per RTSS process: keeps Microsoft Detours hooking on in the global profile and every application
+    // profile, which repairs the profiles earlier WSGM versions saved with UseDetours=0.
+    private static void EnforceDetours(RtssProfileApi api, string profilesDirectory)
+    {
+        List<string> changed = [];
+        try
+        {
+            if (RtssProfileSettings.EnforceDetours(Path.Combine(profilesDirectory, "Global")))
+            {
+                changed.Add("<global>");
+            }
+
+            foreach (var profile in Directory.EnumerateFiles(profilesDirectory, "*.cfg"))
+            {
+                if (RtssProfileSettings.EnforceDetours(profile))
+                {
+                    changed.Add(Path.GetFileNameWithoutExtension(profile));
+                }
+            }
+
+            if (changed.Count > 0)
+            {
+                api.UpdateProfiles();
+            }
+
+            Log.Change("rtss.detours", changed.Count == 0
+                ? "RTSS uses Microsoft Detours hooking in every profile."
+                : $"RTSS Microsoft Detours hooking switched back on: {string.Join(", ", changed)}.");
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Log.Warn($"RTSS Detours hooking could not be enforced: {ex.Message}");
+        }
     }
 
     // Once per RTSS process: switches Reflex injection off in the global profile. A refusal is logged and

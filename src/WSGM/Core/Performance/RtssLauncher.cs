@@ -34,8 +34,12 @@ internal sealed class RtssLauncher : IDisposable
     {
         _start = start ?? StartDetached;
         _watchProcess = watchProcess ?? WatchProcess;
-        _prepare = prepare ?? (executable => RtssProfileSettings.DisableReflexInjection(
-            Path.Combine(Path.GetDirectoryName(executable)!, "Profiles", "Global")));
+        _prepare = prepare ?? (executable =>
+        {
+            var global = Path.Combine(Path.GetDirectoryName(executable)!, "Profiles", "Global");
+            RtssProfileSettings.DisableReflexInjection(global);
+            RtssProfileSettings.EnforceDetours(global);
+        });
     }
 
     /// <summary>How long to wait for a started RTSS to become visible to discovery.</summary>

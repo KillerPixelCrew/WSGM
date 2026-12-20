@@ -44,6 +44,33 @@ public sealed class RtssReflexInjectionTests
     }
 
     [Fact]
+    public void DetoursHookingIsSwitchedBackOnInAProfileRtssSavedWithItsDefaults()
+    {
+        using var directory = new TemporaryDirectory();
+        var profile = Path.Combine(directory.Root, "RACCOIN.exe.cfg");
+        // What RTSS's SaveProfile wrote for one game's frame limit on 2026-12-20.
+        File.WriteAllText(profile, "[Hooking]\r\nEnableHooking=1\r\nUseDetours=0\r\n[Framerate]\r\nLimit=60\r\n");
+
+        Assert.True(RtssProfileSettings.EnforceDetours(profile));
+
+        Assert.Equal("1", IniFile.ReadValue(profile, "UseDetours", "Hooking"));
+        Assert.Equal("1", IniFile.ReadValue(profile, "EnableHooking", "Hooking"));
+        Assert.Equal("60", IniFile.ReadValue(profile, "Limit", "Framerate"));
+        Assert.False(RtssProfileSettings.EnforceDetours(profile));
+    }
+
+    [Fact]
+    public void AFirstInstallGetsDetoursHookingInTheGlobalProfile()
+    {
+        using var directory = new TemporaryDirectory();
+        var profile = Path.Combine(directory.Root, "Profiles", "Global");
+
+        Assert.True(RtssProfileSettings.EnforceDetours(profile));
+
+        Assert.Equal("1", IniFile.ReadValue(profile, "UseDetours", "Hooking"));
+    }
+
+    [Fact]
     public void AFirstInstallGetsAnExplicitDisabledGlobalProfileBeforeRtssRuns()
     {
         using var directory = new TemporaryDirectory();

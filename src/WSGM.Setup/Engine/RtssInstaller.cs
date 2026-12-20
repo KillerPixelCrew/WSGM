@@ -165,8 +165,11 @@ internal static class RtssInstaller
                 {
                     continue;
                 }
-                _ = RtssProfileSettings.DisableReflexInjection(Path.Combine(directory, "Profiles", "Global"));
-                SetupLog.Info("RTSS: Reflex sleep and latency-marker injection are explicitly disabled.");
+                var global = Path.Combine(directory, "Profiles", "Global");
+                _ = RtssProfileSettings.DisableReflexInjection(global);
+                _ = RtssProfileSettings.EnforceDetours(global);
+                SetupLog.Info("RTSS: Reflex sleep and latency-marker injection are explicitly disabled; "
+                              + "Microsoft Detours hooking is on.");
                 return true;
             }
             throw new IOException("The registered RTSS installation directory could not be verified.");
