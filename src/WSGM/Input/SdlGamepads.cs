@@ -104,7 +104,7 @@ internal static unsafe class SdlGamepads
             SDL_SetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES, "0x28de/0x1205");
             // The UI-thread message loop and Update own hotplug; a background XInput poller wastes CPU
             // while HidHide hides the device and has spun after resume (see docs/perf).
-            SDL_SetHint(SDL_HINT_JOYSTICK_THREAD, "0");
+            SDL_SetHint(SDL_HINT_JOYSTICK_ASYNC, "0");
 
             if (!SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_GAMEPAD))
             {
