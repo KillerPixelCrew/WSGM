@@ -110,7 +110,20 @@ internal sealed partial class SteamNativeSettingsService
             }
         }
 
-        if (powerButton is { Available: true } button)
+        if (powerButton is { Readable: true } handling)
+        {
+            // Off gives the button back to Windows, for a model whose wake misbehaves with WSGM's handling (#294).
+            offer.Add(sleep, new SteamSettingsRow("power.button-handling", SteamSettingsRowKind.Boolean,
+                    "Power button handling",
+                    "Off leaves the power button to Windows. The hold menu and Steam suspend need it on.",
+                    Checked: handling.Handled),
+                async (value, token) => await handling.SetHandledAsync(value.GetBoolean(), token)
+                    .ConfigureAwait(false)
+                    ? SteamUiCommandResult.Applied
+                    : new SteamUiCommandResult(false, "The power button setting was not saved."));
+        }
+
+        if (powerButton is { Available: true, Handled: true } button)
         {
             offer.Add(sleep, new SteamSettingsRow("power.button-short-press", SteamSettingsRowKind.Choice,
                     "Power button press on the desktop",

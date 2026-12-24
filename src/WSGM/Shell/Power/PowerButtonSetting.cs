@@ -7,12 +7,13 @@ using WSGM.Core;
 namespace WSGM.Shell;
 
 /// <summary>
-///     The one owner of the power button's short-press choice that the overlay's Power page and Steam's
-///     Power settings page both show and change.
+///     The one owner of the power button's handling switch and short-press choice that the overlay's Power
+///     page and Steam's Power settings page both show and change.
 /// </summary>
 /// <remarks>
-///     The choice is offered only while the device actually handles the button, which a model that cannot
-///     read it never does; with Device Integration off there is no device and nothing to offer.
+///     The switch is offered while the device reads the button, which a model that cannot read it never
+///     does; with Device Integration off there is no device and nothing to offer. The short-press choice
+///     is offered only while WSGM actually handles the button.
 /// </remarks>
 internal sealed class PowerButtonSetting
 {
@@ -35,8 +36,14 @@ internal sealed class PowerButtonSetting
     /// <summary>Raised on any thread when availability or the choice changes.</summary>
     internal event Action? Changed;
 
-    /// <summary>Whether this model's power button is handled now.</summary>
+    /// <summary>Whether this model's power button is handled now, so the short-press choice applies.</summary>
     internal bool Available => _device?.PowerButton.Active == true;
+
+    /// <summary>Whether the device reads the button, so the handling switch is offered.</summary>
+    internal bool Readable => _device?.PowerButton.Readable == true;
+
+    /// <summary>Whether the user lets WSGM handle the button.</summary>
+    internal bool Handled => _device?.PowerButtonHandling ?? true;
 
     /// <summary>The chosen short-press action.</summary>
     internal PowerButtonShortPress Current => _device?.PowerButtonShortPress is { } value
@@ -57,6 +64,22 @@ internal sealed class PowerButtonSetting
             PowerButtonShortPress.Nothing => "Do nothing",
             _ => value.ToString()
         };
+    }
+
+    /// <summary>Saves and applies whether WSGM handles the button.</summary>
+    /// <param name="handled">False leaves the button to Windows.</param>
+    /// <param name="cancellationToken">Cancels the save before it starts.</param>
+    /// <returns>Whether it was saved; false when the device does not read the button.</returns>
+    internal async Task<bool> SetHandledAsync(bool handled, CancellationToken cancellationToken)
+    {
+        if (_device is not { } device || !Readable)
+        {
+            return false;
+        }
+
+        await device.SetPowerButtonHandlingAsync(handled, cancellationToken).ConfigureAwait(false);
+        Changed?.Invoke();
+        return true;
     }
 
     /// <summary>Saves and applies a new choice.</summary>

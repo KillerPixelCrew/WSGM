@@ -160,6 +160,20 @@ public sealed class OverlayViewModel : ObservableObject
         set => SetFieldIfChanged(ref field, value, nameof(PowerButtonAvailable));
     }
 
+    /// <summary>Whether the device reads this model's power button, so the handling switch is offered.</summary>
+    public bool PowerButtonReadable
+    {
+        get;
+        set => SetFieldIfChanged(ref field, value, nameof(PowerButtonReadable));
+    }
+
+    /// <summary>Whether the user lets WSGM handle the power button.</summary>
+    public bool PowerButtonHandled
+    {
+        get;
+        set => SetFieldIfChanged(ref field, value, nameof(PowerButtonHandled));
+    }
+
     /// <summary>What a short press of the power button does.</summary>
     public PowerButtonShortPress PowerButtonShortPress
     {

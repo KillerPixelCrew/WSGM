@@ -611,7 +611,8 @@ These are the remote test surface; keep their shape.
 On a model whose definition can read both edges of the power button, WSGM handles it: a short press
 runs Steam suspend in Game Mode or the configured desktop action, and a hold opens a power menu,
 Steam's in Game Mode and the overlay's on the desktop. Elsewhere, including with Device Integration
-off, Windows keeps the button.
+off, Windows keeps the button. The user can also give it back to Windows on a supported model with
+the Power button handling switch (#294).
 
 ### Where the press comes from
 
@@ -635,11 +636,23 @@ the action says, so an Image File Execution Options redirect for `SlideToShutDow
 `WSGM.exe --slide-blocked` instead, which `Program.Main` answers by exiting before any other work. A
 redirect another program registered is never overwritten or removed.
 
-The control leaving, the device stopping or WSGM exiting restores the saved actions and removes the
-redirect, so the sign-in screen and a machine without WSGM behave as Windows does. A suspend keeps
-the takeover, because the press that wakes the machine must not run Windows' action. Restore-shell,
-panic recovery, the next session start and uninstall restore a takeover a crash left behind. Restore
-writes every saved value once and keeps the record when any step fails.
+The control leaving, the device stopping, WSGM exiting or the user turning handling off restores the
+saved actions and removes the redirect, so the sign-in screen and a machine without WSGM behave as
+Windows does. A suspend keeps the takeover, because the press that wakes the machine must not run
+Windows' action. Restore-shell, panic recovery, the next session start and uninstall restore a
+takeover a crash left behind. Restore writes every saved value once and keeps the record when any
+step fails.
+
+### Turning handling off
+
+`DeviceIntegration.PowerButtonHandling`, on by default, decides whether WSGM handles a button the
+device reads. It is offered as Power button handling above the short-press choice on the overlay's
+Power > Power page and in Steam's Power settings under Screen and sleep, through the one
+`PowerButtonSetting` owner, whenever the device publishes the control. Off gives a takeover in place
+back at once, takes none while the control is published and ignores its presses, so Windows' own
+power-button action runs, without the hold menu, the wake guard or Steam suspend. The short-press
+choice is hidden while it is off. Turning it on again takes the button over at once. It is meant for
+a model whose wake misbehaves with WSGM's handling, as the Atlas 8 in #294 did.
 
 ### What a press does
 
@@ -695,6 +708,8 @@ Steam cannot be reached the hold opens the overlay's power menu instead. The too
 | `Power button: Windows' own handling is off in N power plan(s).`                  | Takeover applied.                       |
 | `Power button: Windows handles it again, because â€¦` / `â€¦ handling restored.`  | Takeover ending, and restored.          |
 | `Power button: short press, <choice>.` / `long press, â€¦`                        | A press and what it did.                |
+| `Power button: handling turned on.` / `handling turned off.`                      | The user changed the handling switch.   |
+| `Power button: the device reads it, but handling is off; Windows keeps it.`       | Control published with handling off.    |
 | `Power button: press ignored, it is part of a wake.`                              | The wake guard.                         |
 | `Power button: press ignored, it is part of a wake; lighting the display.`        | The wake guard lit a dark display.      |
 | `Power button: Steam's suspend screen did not run (<result>); sleeping directly.` | Steam suspend fell back to plain Sleep. |

@@ -2431,6 +2431,22 @@ internal sealed class DeviceCoordinator : IAsyncDisposable
         Log.Info($"Power button: short press set to {value}.");
     }
 
+    /// <summary>Whether WSGM handles the power button when the device reads it.</summary>
+    internal bool PowerButtonHandling => _config.DeviceIntegration.PowerButtonHandling;
+
+    /// <summary>Saves and applies whether WSGM handles the power button.</summary>
+    /// <param name="handled">False leaves the button to Windows.</param>
+    /// <param name="token">Cancels transition admission or configuration persistence.</param>
+    internal async Task SetPowerButtonHandlingAsync(bool handled, CancellationToken token)
+    {
+        using var transition = await EnterTransitionAsync(token).ConfigureAwait(false);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        await PersistConfigurationAsync(config => config.DeviceIntegration.PowerButtonHandling = handled, token)
+            .ConfigureAwait(false);
+        PowerButton.UpdateHandling(handled);
+        Log.Info($"Power button: handling turned {(handled ? "on" : "off")}.");
+    }
+
     /// <summary>Persists one configuration change and announces it to configuration consumers.</summary>
     /// <remarks>Called with the transition gate held, so concurrent surfaces cannot interleave.</remarks>
     private async Task<AppConfig> PersistConfigurationAsync(
@@ -2522,6 +2538,7 @@ internal sealed class DeviceCoordinator : IAsyncDisposable
     private void UpdateOemConfiguration()
     {
         PowerButton.UpdateConfiguration(_config.DeviceIntegration.PowerButtonShortPress);
+        PowerButton.UpdateHandling(_config.DeviceIntegration.PowerButtonHandling);
         _oemActions.UpdateConfiguration(
             _config.DeviceIntegration.OemAssignments,
             ControllerManagementEnabled,

@@ -28,6 +28,8 @@ internal sealed class OverlayPowerEditors
     private readonly ComboBox _wakeEditor;
     private readonly ComboBox _powerButtonEditor;
     private readonly Panel _powerButtonSection;
+    private readonly DeviceSettingRow _powerButtonHandling;
+    private readonly DeviceSettingRow _powerButtonShortPress;
     private bool _refreshing;
 
     /// <summary>Builds the editors into their pages and follows the view model.</summary>
@@ -35,8 +37,8 @@ internal sealed class OverlayPowerEditors
     /// <param name="keepAwakeHost">The Wake page panel that receives the Keep awake row.</param>
     /// <param name="keepAwakeDetail">The Wake page caption that describes the current hold.</param>
     /// <param name="timeoutHost">The Idle timeouts page panel that receives one row per timeout.</param>
-    /// <param name="powerButtonSection">The Power page section shown only while the power button is handled.</param>
-    /// <param name="powerButtonHost">The panel in that section that receives the short-press row.</param>
+    /// <param name="powerButtonSection">The Power page section shown only while the device reads the power button.</param>
+    /// <param name="powerButtonHost">The panel in that section that receives the handling and short-press rows.</param>
     internal OverlayPowerEditors(OverlayViewModel? viewModel, Panel keepAwakeHost, TextBlock keepAwakeDetail,
         Panel timeoutHost, Panel powerButtonSection, Panel powerButtonHost)
     {
@@ -45,8 +47,21 @@ internal sealed class OverlayPowerEditors
         _powerButtonEditor.ItemsSource = PowerButtonSetting.Choices
             .Select(value => new PowerButtonChoice(value, PowerButtonSetting.Label(value))).ToArray();
         Observe<PowerButtonChoice>(_powerButtonEditor, selected => PowerButtonSelected?.Invoke(selected.Value));
-        powerButtonHost.Children.Add(new DeviceSettingRow("power.button.short-press", "Desktop short press",
-            "Game Mode always uses Steam suspend. Hold to open the power menu.", _powerButtonEditor, _ => { }));
+        _powerButtonHandling = DeviceControlRows.Toggle("power.button.handling", "Power button handling",
+            "Off leaves the power button to Windows. The hold menu and Steam suspend need it on.", isOn: true,
+            enabled: true, handled =>
+            {
+                if (!_refreshing)
+                {
+                    PowerButtonHandlingSelected?.Invoke(handled);
+                }
+            });
+        // Shown once a reading says the device reads the button.
+        _powerButtonHandling.IsVisible = false;
+        powerButtonHost.Children.Add(_powerButtonHandling);
+        _powerButtonShortPress = new DeviceSettingRow("power.button.short-press", "Desktop short press",
+            "Game Mode always uses Steam suspend. Hold to open the power menu.", _powerButtonEditor, _ => { });
+        powerButtonHost.Children.Add(_powerButtonShortPress);
 
         _viewModel = viewModel;
         _keepAwakeDetail = keepAwakeDetail;
@@ -95,6 +110,9 @@ internal sealed class OverlayPowerEditors
     /// <summary>Raised with the manual wake hold the user chose.</summary>
     internal event Action<ManualWakeMode>? KeepAwakeSelected;
 
+    /// <summary>Raised with whether the user lets WSGM handle the power button.</summary>
+    internal event Action<bool>? PowerButtonHandlingSelected;
+
     /// <summary>Raised with the short-press action the user picked for the power button.</summary>
     internal event Action<PowerButtonShortPress>? PowerButtonSelected;
 
@@ -135,7 +153,12 @@ internal sealed class OverlayPowerEditors
             }
 
             _keepAwakeDetail.Text = vm.KeepAwakeDescription;
-            _powerButtonSection.IsVisible = vm.PowerButtonAvailable;
+            _powerButtonSection.IsVisible = vm.PowerButtonReadable || vm.PowerButtonAvailable;
+            _powerButtonHandling.IsVisible = vm.PowerButtonReadable;
+            // Set directly rather than through the row's refresh, so a refused change puts the switch back.
+            ((ToggleSwitch)_powerButtonHandling.Editor).IsChecked = vm.PowerButtonHandled;
+            // The short-press choice only applies while WSGM handles the button.
+            _powerButtonShortPress.IsVisible = vm.PowerButtonAvailable;
             if (_powerButtonEditor is { IsDropDownOpen: false })
             {
                 _powerButtonEditor.SelectedItem = _powerButtonEditor.Items.OfType<PowerButtonChoice>()
@@ -190,7 +213,8 @@ internal sealed class OverlayPowerEditors
     {
         if (e.PropertyName is nameof(OverlayViewModel.KeepAwakeManualMode)
             or nameof(OverlayViewModel.KeepAwakeDescription) or nameof(OverlayViewModel.PowerTimeoutValues)
-            or nameof(OverlayViewModel.PowerButtonAvailable) or nameof(OverlayViewModel.PowerButtonShortPress))
+            or nameof(OverlayViewModel.PowerButtonAvailable) or nameof(OverlayViewModel.PowerButtonShortPress)
+            or nameof(OverlayViewModel.PowerButtonReadable) or nameof(OverlayViewModel.PowerButtonHandled))
         {
             Refresh();
         }

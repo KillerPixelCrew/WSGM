@@ -39,6 +39,13 @@ public sealed class DeviceIntegrationConfig
     /// <summary>Manual reviewed glyph profile when <see cref="GlyphSelection" /> is manual.</summary>
     public string? ManualGlyphProfileId { get; set; }
 
+    /// <summary>Whether WSGM handles the power button on a device that reads it.</summary>
+    /// <remarks>
+    ///     Off leaves the button to Windows' own power-button action, without the hold menu or Steam
+    ///     suspend. A model whose button cannot be read keeps Windows' handling either way.
+    /// </remarks>
+    public bool PowerButtonHandling { get; set; } = true;
+
     /// <summary>The desktop short-press action on supported devices; Game Mode always runs Steam suspend.</summary>
     public PowerButtonShortPress PowerButtonShortPress { get; set; } = PowerButtonShortPress.Sleep;
 

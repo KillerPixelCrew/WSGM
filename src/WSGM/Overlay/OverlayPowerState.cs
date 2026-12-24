@@ -41,7 +41,7 @@ internal sealed class OverlayPowerState : IDisposable
     /// <param name="keepAwake">The session's Keep awake owner, or null on a surface without one.</param>
     /// <param name="displayTimeouts">The display timeouts shared with Steam's Screensaver settings, or null.</param>
     /// <param name="previewOnly">Whether this surface is a preview that never changes the machine.</param>
-    /// <param name="powerButton">The power button's short-press choice shared with Steam, or null.</param>
+    /// <param name="powerButton">The power button's handling and short-press choice shared with Steam, or null.</param>
     internal OverlayPowerState(WindowsPowerPolicy power, KeepAwakeService? keepAwake,
         DisplayTimeouts? displayTimeouts, bool previewOnly, PowerButtonSetting? powerButton = null)
     {
@@ -117,6 +117,27 @@ internal sealed class OverlayPowerState : IDisposable
                 Log.Error("The power button choice could not be saved", ex);
             }
 
+            if (ReferenceEquals(_viewModel, vm))
+            {
+                RefreshPowerButton(vm);
+                overlay.PowerEditors.Refresh();
+            }
+        };
+        overlay.PowerEditors.PowerButtonHandlingSelected += async handled =>
+        {
+            if (!_previewOnly && _powerButton is not null)
+            {
+                try
+                {
+                    await _powerButton.SetHandledAsync(handled, CancellationToken.None);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    Log.Error("The power button handling could not be saved", ex);
+                }
+            }
+
+            // A preview or a refused save puts the switch back to the stored value.
             if (ReferenceEquals(_viewModel, vm))
             {
                 RefreshPowerButton(vm);
@@ -206,6 +227,8 @@ internal sealed class OverlayPowerState : IDisposable
     private void RefreshPowerButton(OverlayViewModel vm)
     {
         vm.PowerButtonAvailable = _powerButton?.Available == true;
+        vm.PowerButtonReadable = _powerButton?.Readable == true;
+        vm.PowerButtonHandled = _powerButton?.Handled ?? true;
         vm.PowerButtonShortPress = _powerButton?.Current ?? PowerButtonShortPress.Sleep;
     }
 

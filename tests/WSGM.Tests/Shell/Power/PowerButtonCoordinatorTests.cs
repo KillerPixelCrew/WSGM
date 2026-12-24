@@ -206,6 +206,60 @@ public sealed class PowerButtonCoordinatorTests
         Assert.Equal(2, standby.Calls);
     }
 
+    [Fact]
+    public async Task WithHandlingOffAReadableButtonIsNeitherTakenOverNorActedOn()
+    {
+        using var directory = new TemporaryDirectory();
+        var takeOvers = 0;
+        var giveBacks = 0;
+        using var button = new PowerButtonCoordinator(new ConfigStore(new UserDataContext(directory.Root,
+                "WSGM.Tests." + Guid.NewGuid().ToString("N"))), restoreTakeover: _ => { }, wakeDisplay: () => true,
+            takeOver: _ => ++takeOvers > 0, giveBack: _ => ++giveBacks > 0);
+        var standby = Standby(button);
+        button.UpdateHandling(handled: false);
+
+        button.OnControls([CapabilityDescriptors.OemControl("power", "Power", OemControlPlacement.Power)]);
+        Click(button, "ignored");
+        await button.Completion.WaitAsync(AsyncConditions.TimeLimit);
+
+        Assert.True(button.Readable);
+        Assert.False(button.Active);
+        Assert.Equal(0, takeOvers);
+        Assert.Equal(0, giveBacks);
+        Assert.Equal(0, standby.Calls);
+    }
+
+    [Fact]
+    public async Task TurningHandlingOffGivesTheButtonBackAndTurningItOnTakesItOverAgain()
+    {
+        using var directory = new TemporaryDirectory();
+        var takeOvers = 0;
+        var giveBacks = 0;
+        using var button = new PowerButtonCoordinator(new ConfigStore(new UserDataContext(directory.Root,
+                "WSGM.Tests." + Guid.NewGuid().ToString("N"))), restoreTakeover: _ => { }, wakeDisplay: () => true,
+            takeOver: _ => ++takeOvers > 0, giveBack: _ => ++giveBacks > 0);
+        var standby = Standby(button);
+        button.OnControls([CapabilityDescriptors.OemControl("power", "Power", OemControlPlacement.Power)]);
+        await button.Completion.WaitAsync(AsyncConditions.TimeLimit);
+        Assert.True(button.Active);
+
+        button.UpdateHandling(handled: false);
+        Click(button, "while-off");
+        await button.Completion.WaitAsync(AsyncConditions.TimeLimit);
+        Assert.False(button.Active);
+        Assert.True(button.Readable);
+        Assert.Equal(1, giveBacks);
+        Assert.Equal(0, standby.Calls);
+
+        button.UpdateHandling(handled: true);
+        await button.Completion.WaitAsync(AsyncConditions.TimeLimit);
+        Assert.True(button.Active);
+        Assert.Equal(2, takeOvers);
+        Click(button, "while-on");
+        await standby.Entered.Task.WaitAsync(AsyncConditions.TimeLimit);
+        Assert.Equal(1, standby.Calls);
+    }
+
     private static PowerButtonCoordinator Create(TemporaryDirectory directory)
     {
         return new PowerButtonCoordinator(new ConfigStore(new UserDataContext(directory.Root,

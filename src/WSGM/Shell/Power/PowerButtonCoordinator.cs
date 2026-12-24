@@ -34,6 +34,11 @@ namespace WSGM.Shell;
 ///         under one lock and the actions run on the thread pool.
 ///     </para>
 ///     <para>
+///         The user can turn the handling off (<see cref="UpdateHandling" />). The button then stays with
+///         Windows while the control is published, a takeover in place is given back and presses are
+///         ignored; <see cref="Readable" /> still reports the control so the switch stays offered (#294).
+///     </para>
+///     <para>
 ///         Windows' own action is Do nothing during the takeover and its Button Converter drops quick taps,
 ///         so a press on a dark display lights it here instead of relying on Windows (#294). A press after
 ///         WSGM requested standby (<see cref="NoteStandbyRequested" />) also counts as a wake until the
@@ -62,6 +67,8 @@ internal sealed class PowerButtonCoordinator : IDisposable
     private PowerButtonServices? _services;
     private PowerButtonShortPress _shortPress = PowerButtonShortPress.Sleep;
     private string? _controlId;
+    private string? _publishedId;
+    private bool _handling = true;
     private string? _heldPress;
     private bool _longFired;
     private bool _ignoreHeld;
@@ -131,6 +138,7 @@ internal sealed class PowerButtonCoordinator : IDisposable
             _disposed = true;
             DetachUnderGate();
             ResetPressUnderGate();
+            _publishedId = null;
             GiveBackUnderGate("WSGM is stopping");
         }
 
@@ -158,6 +166,43 @@ internal sealed class PowerButtonCoordinator : IDisposable
         }
     }
 
+    /// <summary>Applies whether WSGM handles the power button at all.</summary>
+    /// <param name="handled">False leaves the button to Windows even while the device reads it.</param>
+    internal void UpdateHandling(bool handled)
+    {
+        lock (_gate)
+        {
+            if (_disposed || _handling == handled)
+            {
+                return;
+            }
+
+            _handling = handled;
+            if (!handled)
+            {
+                ResetPressUnderGate();
+                GiveBackUnderGate("power button handling was turned off");
+            }
+            else if (_publishedId is not null)
+            {
+                _controlId = _publishedId;
+                TakeOverUnderGate();
+            }
+        }
+    }
+
+    /// <summary>Whether WSGM handles the power button when the device reads it.</summary>
+    internal bool Handling
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _handling;
+            }
+        }
+    }
+
     /// <summary>Follows a new device cycle's power-button control and edges.</summary>
     /// <param name="client">The started device runtime; not owned.</param>
     internal void Attach(HandheldDeviceRuntime client)
@@ -179,6 +224,7 @@ internal sealed class PowerButtonCoordinator : IDisposable
         {
             DetachUnderGate();
             ResetPressUnderGate();
+            ForgetPublishedUnderGate();
             GiveBackUnderGate("the device stopped");
         }
     }
@@ -263,7 +309,19 @@ internal sealed class PowerButtonCoordinator : IDisposable
         }
     }
 
-    /// <summary>Raised on a worker thread when <see cref="Active" /> changes.</summary>
+    /// <summary>Whether the device publishes a power-button control, whether or not WSGM handles it.</summary>
+    internal bool Readable
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _publishedId is not null;
+            }
+        }
+    }
+
+    /// <summary>Raised on a worker thread when <see cref="Active" /> or <see cref="Readable" /> changes.</summary>
     internal event Action? ActiveChanged;
 
     internal void OnControls(IReadOnlyList<OemControlDescriptor> controls)
@@ -276,25 +334,32 @@ internal sealed class PowerButtonCoordinator : IDisposable
             }
 
             var power = controls.Where(control => control.Placement == OemControlPlacement.Power).ToList();
-            _controlId = power.Count == 1 ? power[0].ControlId : null;
+            var published = power.Count == 1 ? power[0].ControlId : null;
             if (power.Count > 1)
             {
                 Log.Warn("Power button: the device published more than one power button; none is used.");
             }
 
-            if (_controlId is not null && !_takenOver)
-            {
-                _takenOver = true;
-                Enqueue("take the power button over", () =>
-                {
-                    _takeOver(_store);
-                    ActiveChanged?.Invoke();
-                });
-            }
-            else if (_controlId is null)
+            var readabilityChanged = (published is null) != (_publishedId is null);
+            _publishedId = published;
+            if (published is null)
             {
                 ResetPressUnderGate();
                 GiveBackUnderGate("the device no longer reads it");
+            }
+            else if (_handling)
+            {
+                _controlId = published;
+                TakeOverUnderGate();
+            }
+            else if (readabilityChanged)
+            {
+                Log.Info("Power button: the device reads it, but handling is off; Windows keeps it.");
+            }
+
+            if (readabilityChanged)
+            {
+                Enqueue("report the power button's readability", () => ActiveChanged?.Invoke());
             }
         }
     }
@@ -563,6 +628,32 @@ internal sealed class PowerButtonCoordinator : IDisposable
                 }
             }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
         }
+    }
+
+    private void TakeOverUnderGate()
+    {
+        if (_takenOver)
+        {
+            return;
+        }
+
+        _takenOver = true;
+        Enqueue("take the power button over", () =>
+        {
+            _takeOver(_store);
+            ActiveChanged?.Invoke();
+        });
+    }
+
+    private void ForgetPublishedUnderGate()
+    {
+        if (_publishedId is null)
+        {
+            return;
+        }
+
+        _publishedId = null;
+        Enqueue("report the power button's readability", () => ActiveChanged?.Invoke());
     }
 
     private void GiveBackUnderGate(string reason)
