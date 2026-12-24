@@ -1,9 +1,18 @@
 # WSGM changelog
 
-## Unreleased
+## 3.3.2 (2026-12-24)
 
 - WSGM's Steam surfaces work again on the current Steam clients (Stable 1797911173 and Beta
   1798075442).
+- RTSS stays on Microsoft Detours hooking in every profile. WSGM's frame limit for a game could turn
+  it off for that game, and existing profiles are repaired.
+- A RetroArch core whose new build does not match the published index keeps its previous build
+  instead of stopping the whole update.
+- DuckStation updates check against the checksum GitHub publishes for the exact download.
+- Checking Eden for updates no longer opens its window or fails on a locked file.
+- Emulator update failures are explained in plain sentences.
+
+[All changes since 3.3.1](https://github.com/KillerPixelCrew/WSGM/compare/3.3.1...3.3.2)
 
 ## 3.3.1 (2026-12-18)
 
