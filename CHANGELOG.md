@@ -1,5 +1,10 @@
 # WSGM changelog
 
+## Unreleased
+
+- WSGM's Steam surfaces work again on the current Steam clients (Stable 1797911173 and Beta
+  1798075442).
+
 ## 3.3.1 (2026-12-18)
 
 - The Performance tab in Quick Access shows Steam's overlay level, refresh rate, per-game profile

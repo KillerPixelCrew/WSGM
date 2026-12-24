@@ -1525,18 +1525,20 @@ one module in each.
 not a pass. Any failure on either channel is a defect for the task that found it, never an unrelated
 or pre-existing result.
 
-Checked so far (2026-11-13):
+Checked so far (2026-12-24):
 
-| Channel | Client version | sp.js contenthash      | Result                                                                                               |
-| ------- | -------------- | ---------------------- | ---------------------------------------------------------------------------------------------------- |
-| Stable  | 1797451042     | none (ESM)             | ESM entry `U-QAYmgs`: all 49 binding groups validate against the installed client on 2026-12-18      |
-| Beta    | 1797451042     | none (ESM)             | same UI package as Stable on 2026-12-18 (Valve manifest `steamui_websrc_all` sha2 `87c18158…`)       |
-| Stable  | 1794424036     | `ecfb6699297d77d920fd` | all 55 fingerprints pass against the installed client on 2026-11-13                                  |
-| Beta    | 1794536281     | `ecfb6699297d77d920fd` | all 55 fingerprints pass against Valve's current UI package on 2026-11-13                            |
-| Stable  | 1792618285     | `3708f234683c51cc73a9` | passes; the build a tester's log showed on Stable from 2026-10-20                                    |
-| Beta    | 1793235415     | `7039b9918d21fc46ca79` | passes after the performance-tab fingerprint change below                                            |
-| Stable  | 1788652215     | `345243716f189df3b9cb` | superseded (2026-09-06): has no screensaver and two virtual-keyboard modules, so 4 fingerprints fail |
-| Beta    | 1791686101     | `e7127fced03e54d45c6e` | superseded (2026-10-11); passes                                                                      |
+| Channel | Client version | sp.js contenthash      | Result                                                                                                |
+| ------- | -------------- | ---------------------- | ----------------------------------------------------------------------------------------------------- |
+| Stable  | 1797911173     | none (ESM)             | ESM entry `BTXo0Y_t`: all 57 binding groups validate against the installed client on 2026-12-24       |
+| Beta    | 1798075442     | none (ESM)             | ESM entry `1Pmc5vJJ`: all 57 binding groups validate against Valve's current UI package on 2026-12-24 |
+| Stable  | 1797451042     | none (ESM)             | ESM entry `U-QAYmgs`: all 49 binding groups validate against the installed client on 2026-12-18       |
+| Beta    | 1797451042     | none (ESM)             | same UI package as Stable on 2026-12-18 (Valve manifest `steamui_websrc_all` sha2 `87c18158…`)        |
+| Stable  | 1794424036     | `ecfb6699297d77d920fd` | all 55 fingerprints pass against the installed client on 2026-11-13                                   |
+| Beta    | 1794536281     | `ecfb6699297d77d920fd` | all 55 fingerprints pass against Valve's current UI package on 2026-11-13                             |
+| Stable  | 1792618285     | `3708f234683c51cc73a9` | passes; the build a tester's log showed on Stable from 2026-10-20                                     |
+| Beta    | 1793235415     | `7039b9918d21fc46ca79` | passes after the performance-tab fingerprint change below                                             |
+| Stable  | 1788652215     | `345243716f189df3b9cb` | superseded (2026-09-06): has no screensaver and two virtual-keyboard modules, so 4 fingerprints fail  |
+| Beta    | 1791686101     | `e7127fced03e54d45c6e` | superseded (2026-10-11); passes                                                                       |
 
 The 2026-11-13 check downloaded Beta's `steamui_websrc_all` package from Valve's client-update CDN,
 verified its SHA-256 against the `steam_client_publicbeta_win64` manifest and extracted the UI files
