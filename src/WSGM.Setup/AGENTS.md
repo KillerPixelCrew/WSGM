@@ -28,7 +28,8 @@ the plugin and Minimal without it, until the user picks a level or changes a swi
   actionable message before modifying the machine.
 - Pure LibHandheld detection selects one exact model without opening hardware. The hardware page
   preserves the model's hardware-verification caution and permits declining integration. Its
-  `HasController` and `HardwareAccess` decide optional controller, PawnIO and InpOut components.
+  `HasController` and `HardwareAccess` decide optional controller and InpOut components. PawnIO is
+  installed on every PC because WSGM's CPU sensors read through it.
   No exact match leaves integration off. A failure of an optional driver step never rolls back WSGM.
   Record components actually installed by WSGM and offer their removal at uninstall; pre-existing
   drivers remain unowned. Restart requirements are typed driver outcomes, never parsed prose.

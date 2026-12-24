@@ -1,5 +1,14 @@
 # WSGM changelog
 
+## 3.3.4 (2026-12-24)
+
+- CPU sensors read through PawnIO again. Since 3.3.0 the sensor library loaded its own new kernel
+  driver, HAWK, and could leave a hidden `HAWK.sys` file behind. WSGM no longer loads it.
+- Setup installs PawnIO on every PC, not only on supported handhelds, and lists it on the hardware
+  page.
+
+[All changes since 3.3.3](https://github.com/KillerPixelCrew/WSGM/compare/3.3.3...3.3.4)
+
 ## 3.3.3 (2026-12-24)
 
 - Power presets and manual TDP changes stick again on the Atlas 8. A saved performance profile was

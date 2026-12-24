@@ -7,7 +7,7 @@ namespace WSGM.Tests.Setup;
 public sealed class HandheldHardwarePageTests
 {
     [Fact]
-    public void DecliningNativeSupportLeavesNoSelectedDeviceOrControllerComponents()
+    public void DecliningNativeSupportLeavesNoSelectedDeviceAndOnlyPawnIo()
     {
         var offers = PluginOffers.Compute(new BundleManifest { SchemaVersion = 1, WsgmVersion = "2.1.0" },
             new DeviceIdentitySnapshot
@@ -20,7 +20,7 @@ public sealed class HandheldHardwarePageTests
         Assert.Contains(SetupComponent.ControllerStack, page.Chosen.Offer.Components);
         page.SkipPlugin = true;
         Assert.Null(page.Chosen);
-        Assert.Empty(page.WillInstall);
+        Assert.Equal([SetupComponents.DisplayName(SetupComponent.PawnIo)], page.WillInstall);
         page.InstallPlugin = true;
         Assert.Equal(offers.Handheld, page.Chosen?.Offer);
     }

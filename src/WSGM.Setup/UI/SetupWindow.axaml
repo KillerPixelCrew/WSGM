@@ -162,7 +162,7 @@
         <Border Classes="banner warn" IsVisible="{Binding HasCaution}">
           <TextBlock TextWrapping="Wrap" Text="{Binding Caution}" />
         </Border>
-        <Border Classes="card" IsVisible="{Binding ShowPlugin}">
+        <Border Classes="card">
           <StackPanel Spacing="6">
             <TextBlock Classes="section" Text="WHAT GETS INSTALLED" />
             <TextBlock Text="WSGM" />

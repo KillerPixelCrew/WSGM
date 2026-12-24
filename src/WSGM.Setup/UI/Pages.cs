@@ -321,7 +321,7 @@ internal sealed class HardwarePage : Page
     public IReadOnlyList<string> WillInstall =>
         Chosen is { } chosen
             ? [.. new[] { chosen.Name }.Concat(chosen.Offer.Components.Select(SetupComponents.DisplayName))]
-            : [];
+            : [SetupComponents.DisplayName(SetupComponent.PawnIo)];
 
     private void Refresh()
     {

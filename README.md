@@ -291,9 +291,9 @@ documented beside their declarations and emitted as XML documentation by the pro
    administrator rights once. Keyboard, touch and a gamepad all work. The published offline setup
    includes its runtime prerequisites, including RTSS when selected.
 2. Setup detects your exact native handheld definition and installs its declared prerequisites,
-   including VIIPER, USB/IP, HidHide or PawnIO where required. A driver step can require a reboot.
-   With no match, WSGM's independent features remain available. No device plugin is installed. Then
-   pick:
+   including VIIPER, USB/IP and HidHide where required. PawnIO is installed on every PC for CPU
+   sensors. A driver step can require a reboot. With no match, WSGM's independent features remain
+   available. No device plugin is installed. Then pick:
    - **Full** or **Minimal**: every integration on, or the WSGM session only.
    - **Steam first** boots into Game Mode; **Desktop first** starts WSGM with Windows and waits in
      the notification area, with Game Mode one press away.

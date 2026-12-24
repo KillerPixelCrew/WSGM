@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using LibreHardwareMonitor.Hardware;
+using LibreHardwareMonitor.KernelDriver;
 
 namespace WSGM.Core;
 
@@ -10,7 +11,8 @@ namespace WSGM.Core;
 /// <remarks>
 ///     RTSS's bundled provider ships LibreHardwareMonitor 0.9.5, which reads MSRs through the blocked
 ///     WinRing0 driver and does not know Panther Lake: on the Atlas it exported loads only. The pinned
-///     build reads through PawnIO and recognizes current Intel and AMD parts. Only the CPU and GPU
+///     build recognizes current Intel and AMD parts and reads through PawnIO, which setup installs. Its
+///     own default since pre794 is the bundled HAWK driver, which WSGM does not use. Only the CPU and GPU
 ///     groups are opened; motherboard Super I/O and EC probing stay off so no handheld EC is touched.
 ///     Opening enumerates hardware for a while, so it runs once in the background and the OSD shows
 ///     kernel-fed values until it completes. A failed open is logged once and not retried.
@@ -89,6 +91,8 @@ internal sealed class LhmSensorHost : IDisposable
         Computer computer = new() { IsCpuEnabled = true, IsGpuEnabled = true };
         try
         {
+            // The library otherwise extracts HAWK.sys into the working directory and loads it.
+            HardwareDriver.Kind = HardwareDriverKind.PawnIo;
             computer.Open();
         }
         catch (Exception ex)

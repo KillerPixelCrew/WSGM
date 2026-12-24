@@ -389,7 +389,7 @@ if ($NoRestart) {
 # The deployment ends before Steam has started, so the patch check is the step after it, not part of it.
 $patchHealthReminder = 'Once Steam and Big Picture have fully started, run node eng\check-steam-patch-health.mjs: every Steam UI patch must reach Verified.'
 Write-Host "== Starting WSGM $WsgmArguments ==" -ForegroundColor Cyan
-Start-Process -FilePath (Join-Path $appDirectory 'WSGM.exe') -ArgumentList $WsgmArguments
+Start-Process -FilePath (Join-Path $appDirectory 'WSGM.exe') -ArgumentList $WsgmArguments -WorkingDirectory $appDirectory
 # Shell mode holds Local\WSGM.Shell once it is up. The elevated shell's mutex refuses this unelevated
 # script, and that refusal proves it exists as well as an open handle does.
 if ($WsgmArguments -contains '--shell') {

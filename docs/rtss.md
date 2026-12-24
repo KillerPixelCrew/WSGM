@@ -232,16 +232,19 @@ other RTSS feeders.
 
 Content templates (`RtssOsdContent`) are HC's `Overlay/Strategy` structures; `<FR>`/`<FT>` are
 RTSS's own framerate tags. CPU and GPU sensor values come from `LhmSensorHost`, an in-process
-LibreHardwareMonitor (`LibreHardwareMonitorLib` 0.9.7-pre773, MPL-2.0) that opens only its CPU and
-GPU groups and reads MSRs through PawnIO. RTSS's bundled `LHMDataProvider.exe` is no longer used: it
-ships LibreHardwareMonitor 0.9.5, which reads through the blocked WinRing0 driver and does not know
-Panther Lake, so on the Atlas it published loads only. The prerelease is pinned because 0.9.6 also
-lacks Panther Lake. The library opens once in the background on the first sample.
-`LhmSensorSelection` picks values with HC's sensor-name rules (`CPU Total`, `CPU Package`
-power/temperature, `D3D 3D`, `GPU Power`, `GPU Core` temperature, dedicated-beats-shared GPU memory
-in bytes). Samples are cached at HC's one-second cadence; kernel counters supply system memory, the
-battery and CPU load until the library is open. An entry whose metric has no source does not render:
-LibreHardwareMonitor has no Intel integrated-GPU temperature, so the Atlas shows none.
+LibreHardwareMonitor (`LibreHardwareMonitorLib` 0.9.7-pre795, MPL-2.0) that opens only its CPU and
+GPU groups and reads MSRs through PawnIO, which setup installs on every PC. The library's own
+default is its bundled HAWK kernel driver (since pre794), so the host selects PawnIO before it
+opens. HAWK is not used until it has been tested on WSGM's supported hardware. RTSS's bundled
+`LHMDataProvider.exe` is no longer used: it ships LibreHardwareMonitor 0.9.5, which reads through
+the blocked WinRing0 driver and does not know Panther Lake, so on the Atlas it published loads only.
+The prerelease is pinned because 0.9.6 also lacks Panther Lake. The library opens once in the
+background on the first sample. `LhmSensorSelection` picks values with HC's sensor-name rules
+(`CPU Total`, `CPU Package` power/temperature, `D3D 3D`, `GPU Power`, `GPU Core` temperature,
+dedicated-beats-shared GPU memory in bytes). Samples are cached at HC's one-second cadence; kernel
+counters supply system memory, the battery and CPU load until the library is open. An entry whose
+metric has no source does not render: LibreHardwareMonitor has no Intel integrated-GPU temperature,
+so the Atlas shows none.
 
 The slot is OSD data, not a window: it is visible only inside a rendering process RTSS has hooked
 and whose RTSS profile permits OSD (HandheldCompanion creates its OSD only from RTSS's `Hooked`

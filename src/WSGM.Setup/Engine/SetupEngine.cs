@@ -402,9 +402,9 @@ internal sealed class SetupEngine : IDisposable
             : null;
     }
 
-    /// <summary>The system components the chosen native handheld definition needs.</summary>
+    /// <summary>The system components this installation needs: PawnIO on every PC, the rest per handheld.</summary>
     /// <param name="choices">Selected native device and bundled common plugin ids.</param>
-    /// <returns>Distinct required components, or an empty list without a payload.</returns>
+    /// <returns>Distinct required components in installation order.</returns>
     public IReadOnlyList<SetupComponent> RequiredComponents(InstallChoices choices)
     {
         var support = Offers?.Handheld;
@@ -412,7 +412,8 @@ internal sealed class SetupEngine : IDisposable
                      && choices.HandheldDefinitionId is not null
             ? support!.Components
             : [];
-        return native;
+        // WSGM reads CPU sensors through PawnIO, so a PC without a supported handheld needs it too.
+        return native.Contains(SetupComponent.PawnIo) ? native : [.. native, SetupComponent.PawnIo];
     }
 
     /// <summary>Whether the controller stack must be installed because it is missing.</summary>
@@ -494,7 +495,7 @@ internal sealed class SetupEngine : IDisposable
 
         if (RequiredComponents(choices).Contains(SetupComponent.PawnIo))
         {
-            steps.Add(new SetupStep("Installing handheld hardware access", "PawnIO installed", false,
+            steps.Add(new SetupStep("Installing sensor and hardware access", "PawnIO installed", false,
                 step =>
                 {
                     var present = PawnIoInstaller.IsPresent();

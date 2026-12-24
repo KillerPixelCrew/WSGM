@@ -26,21 +26,23 @@ public sealed class HandheldInstallChoicesTests
             choices.HandheldDefinitionId);
         IReadOnlyList<SetupComponent> expected = enabled
             ? [SetupComponent.ControllerStack, SetupComponent.PawnIo]
-            : [];
+            : [SetupComponent.PawnIo];
         Assert.Equal(expected, installation.Engine.RequiredComponents(choices));
         Assert.DoesNotContain(installation.Engine.PlanInstall(choices),
             step => step.Label.StartsWith("Installing ROG", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void DeclinedOrWrongModelDoesNotRequestControllerDrivers()
+    public void DeclinedOrWrongModelRequestsOnlyPawnIo()
     {
         using var installation = new SetupTestInstallation();
         installation.Engine.ReadHardwareOffers(new DeviceIdentitySnapshot
         {
             BaseboardManufacturer = "ASUSTeK COMPUTER INC.", BaseboardProduct = "RC72LA"
         }, []);
-        Assert.Empty(installation.Engine.RequiredComponents(new InstallChoices(null, [], new JsonObject())));
-        Assert.Empty(installation.Engine.RequiredComponents(new InstallChoices("unknown", [], new JsonObject())));
+        Assert.Equal([SetupComponent.PawnIo],
+            installation.Engine.RequiredComponents(new InstallChoices(null, [], new JsonObject())));
+        Assert.Equal([SetupComponent.PawnIo],
+            installation.Engine.RequiredComponents(new InstallChoices("unknown", [], new JsonObject())));
     }
 }

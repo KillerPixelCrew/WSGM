@@ -4,13 +4,13 @@ using LibHandheld.Contracts;
 
 namespace WSGM.Install;
 
-/// <summary>A system component setup installs for the selected handheld definition.</summary>
+/// <summary>A system component setup installs.</summary>
 public enum SetupComponent
 {
     /// <summary>VIIPER, the USB/IP driver and HidHide: the virtual controller and hiding the physical one.</summary>
     ControllerStack,
 
-    /// <summary>Signed PawnIO driver access for native embedded-controller and CPU interfaces.</summary>
+    /// <summary>Signed PawnIO driver for CPU sensors on every PC and for handheld hardware access.</summary>
     PawnIo,
 
     /// <summary>Steam Deck firmware port and MMIO access.</summary>
@@ -55,7 +55,7 @@ public static class SetupComponents
         return component switch
         {
             SetupComponent.ControllerStack => "Virtual controller (VIIPER, USB/IP and HidHide)",
-            SetupComponent.PawnIo => "PawnIO handheld hardware access",
+            SetupComponent.PawnIo => "PawnIO sensor and hardware access",
             SetupComponent.InpOut => "Steam Deck firmware access (InpOut)",
             _ => component.ToString()
         };

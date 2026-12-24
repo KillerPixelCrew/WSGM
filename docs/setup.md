@@ -55,13 +55,14 @@ back to a download. The approved screen design is `src\WSGM.Setup\docs\mockup.ht
 Setup reads machine identity (SMBIOS, CPU) and calls the exact LibHandheld detector through
 `HandheldSupport`. A native match offers Device Integration and the detected model's dependencies;
 the user can decline. Physical-controller models require VIIPER, USB/IP and HidHide. CPU-only and
-tablet definitions acquire no virtual controller. Signed PawnIO access is installed for the models
-that require it; Steam Deck's InpOut driver is installed only by its explicit setup step. An
-optional driver failure is reported and the rest of setup continues. Setup records the drivers it
-installed and offers only those for removal at uninstall. Runtime never installs either driver. The
-pinned InpOut helper, signed modules and notices ship with App. No match leaves integration off. The
-native library ships with `App`, so there is no device archive selection or installation. Bundled
-common plugins are offered as checkboxes. Updates and repairs preserve the saved integration intent.
+tablet definitions acquire no virtual controller. Signed PawnIO access is installed on every PC: the
+CPU sensors read through it, and so do handheld power limits. Steam Deck's InpOut driver is
+installed only by its explicit setup step. An optional driver failure is reported and the rest of
+setup continues. Setup records the drivers it installed and offers only those for removal at
+uninstall. Runtime never installs either driver. The pinned InpOut helper, signed modules and
+notices ship with App. No match leaves integration off. The native library ships with `App`, so
+there is no device archive selection or installation. Bundled common plugins are offered as
+checkboxes. Updates and repairs preserve the saved integration intent.
 
 Intel, AMD and NVIDIA driver support ships in `App` through the directly referenced
 `LibGPUDriverInteract` library. It works independently of handheld integration and needs no GPU
