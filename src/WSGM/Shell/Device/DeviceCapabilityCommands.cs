@@ -349,7 +349,8 @@ internal sealed class DeviceCapabilityCommands
                                       && !(view.Descriptor.Role is CapabilityRole.PowerSlowLimit
                                                or CapabilityRole.PowerFastLimit or CapabilityRole.PowerPeakLimit
                                            && (_power.ManualTdpUnified ||
-                                               _power.PowerAssignments.HasCurrentAssignment)),
+                                               _power.PowerAssignments.HasCurrentAssignment))
+                                      && !_power.LimitsOwnScenario(view),
                     Abandon = () => lightingOnly && UserCommandsInFlight
                 },
                 reason,
@@ -486,6 +487,9 @@ internal sealed class DeviceCapabilityCommands
         {
             // The power-limit path first, so the saved limits are written through the chosen path.
             CapabilityRole.PowerBackend => -1,
+            // A stock scenario publishes its own limits (Atlas 8 Quiet is 30/65 W), so it goes before the
+            // saved limits instead of replacing them afterwards (#310).
+            CapabilityRole.ScenarioMode => -1,
             // Lower PL1 before lowering PL2, otherwise the new PL2 can fall below the old PL1.
             CapabilityRole.PowerSustainedLimit when desired < observed => 0,
             // Raise PL2 before raising PL1, otherwise the new PL1 can exceed the old PL2.

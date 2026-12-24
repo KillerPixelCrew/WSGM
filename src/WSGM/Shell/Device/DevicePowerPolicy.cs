@@ -528,6 +528,51 @@ internal sealed class DevicePowerPolicy
         }
     }
 
+    /// <summary>Whether a power owner already decides the performance profile, so a saved one is not restored.</summary>
+    /// <param name="view">A capability in the desired-value pass.</param>
+    /// <returns>
+    ///     True for a performance-profile scenario while an assigned preset selects its own, or while a held
+    ///     limit does on a device whose presets all run in one scenario.
+    /// </returns>
+    /// <remarks>
+    ///     The Atlas 8 runs every preset in Manual and selects Manual for any limit write. A saved Quiet
+    ///     restored after each profile save selected stock Quiet and its 30/65 W, so presets drifted to Custom
+    ///     and slider moves never stuck (#310).
+    /// </remarks>
+    internal bool LimitsOwnScenario(DeviceCapabilityView view)
+    {
+        return view.Descriptor.Role == CapabilityRole.ScenarioMode
+               && LimitsOwnScenario(view, _capabilities.Snapshot(), PowerAssignments.HasCurrentAssignment,
+                   AutoTdpEnabled || _profiles.Current.Layers.ManualTdp() is not null);
+    }
+
+    /// <summary>Decides <see cref="LimitsOwnScenario(DeviceCapabilityView)" /> over the published capabilities.</summary>
+    /// <param name="view">A capability in the desired-value pass.</param>
+    /// <param name="views">Every published capability, for the declared presets.</param>
+    /// <param name="presetAssigned">Whether a power preset is assigned for the power source in use.</param>
+    /// <param name="limitHeld">Whether AutoTDP or a saved manual limit holds the power limit.</param>
+    /// <returns>Whether the saved scenario must be left to the power owner.</returns>
+    internal static bool LimitsOwnScenario(DeviceCapabilityView view, IReadOnlyList<DeviceCapabilityView> views,
+        bool presetAssigned, bool limitHeld)
+    {
+        if (view.Descriptor.Role != CapabilityRole.ScenarioMode
+            || view.Descriptor.Display.Key == DisplayKey.FirmwareFanMode)
+        {
+            return false;
+        }
+
+        if (presetAssigned)
+        {
+            return true;
+        }
+
+        var presets = views.SelectMany(item => item.Descriptor.PowerPresets).ToArray();
+        var scenario = presets.Length > 0 ? presets[0].ScenarioOnAc : null;
+        var single = scenario is not null
+                     && presets.All(preset => preset.ScenarioOnAc == scenario && preset.ScenarioOnDc == scenario);
+        return single && limitHeld;
+    }
+
     /// <summary>Whether this is the sustained limit, or its paired peer, that a cycle start writes itself.</summary>
     /// <param name="view">A capability in the restore pass.</param>
     /// <returns>Whether <see cref="ReassertLimitAsync" /> owns it.</returns>
