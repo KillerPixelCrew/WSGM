@@ -1,5 +1,16 @@
 # WSGM changelog
 
+## 3.3.3 (2026-12-24)
+
+- Power presets and manual TDP changes stick again on the Atlas 8. A saved performance profile was
+  restored after every change and replaced the limits with its own 30/65 W (#310). If a preset was
+  saved as Custom because of this, choose your preset once more.
+- A new Power button handling setting in Power (Steam and the Overlay) leaves the power button to
+  Windows when turned off, for devices where waking from sleep is unreliable while WSGM handles it
+  (#294).
+
+[All changes since 3.3.2](https://github.com/KillerPixelCrew/WSGM/compare/3.3.2...3.3.3)
+
 ## 3.3.2 (2026-12-24)
 
 - WSGM's Steam surfaces work again on the current Steam clients (Stable 1797911173 and Beta
