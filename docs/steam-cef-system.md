@@ -1462,18 +1462,27 @@ several. A unique match on disk proves uniqueness in that bundle, not that its f
 registered or initialized in the current live context. It says nothing about export shapes either,
 which `uniqueFunction` and `exported` resolve in the page.
 
-On an ESM client, the checker rebuilds the binding plan with `eng/build-steam-esm-bindings.mjs` and
-compares it with the plan for the same entry in the embedded `SteamEsmBindings.json`. That file is a
-plan set, `{"plans":[...]}`, with one plan per supported build, each labelled with the client
-channel and version it was generated from, because Stable and Beta can run different builds. A plan
-holds source ranges and SHA-256 hashes for the chunks that own the selected bindings. It carries no
-Steam script bodies or exported names. The live bridge picks the plan whose exact entry the document
-loaded, checks its chunk hashes and retrieves only the selected bindings from already loaded
-modules; with no matching plan it logs the entry under `steam.ui.esm.bindings` and every
-module-dependent patch ends Incompatible ("does not expose Webpack module factories"). A new entry
-or changed plan fails the offline check until its source is audited and the plan is added with
-`node eng\build-steam-esm-bindings.mjs <client> src\WSGM\Core\SteamUiAssets\SteamEsmBindings.json`,
-which replaces the plan with the same entry or adds one and keeps the others.
+Steam's Vite client has no module registry, and every update renames its chunks and minified
+identifiers. WSGM therefore ships no list of known builds: it finds its bindings in the bundle that
+is installed. `Core\SteamUiAssets\Esm\derive-bindings.mjs` looks them up by names Valve's authors
+typed and answers with a plan: source ranges for the bindings, and the chunks they are in. The
+bridge host runs it in a worker of Steam's page (`SteamEsmDeriver.js`, the script with its parser),
+which adds each chunk's SHA-256. The bridge checks those hashes, reads only the named bindings from
+modules that are already loaded and saves the plan as `steam-ui-bindings.json` in WSGM's user data.
+The next start uses the saved plan; a Steam update or a new deriver does not match it and is read
+again. Reading took 7.7 s in the background on the Atlas 8 on 2026-12-31, and the bridge's retries
+collect the result.
+
+Until 3.3.4 WSGM shipped one plan per known build instead, so each Steam update switched every
+module-dependent surface off until the next release. The December 2026 updates changed nothing WSGM
+looks for: the script from 30 November finds everything it looked for in all of them.
+
+Each binding group is its own section. One that Valve really changed is named in the log line
+`Prepared N Steam ESM binding(s)`, and only the features that use it end Incompatible. When adding a
+section, keep it independent of the others and look for authored names, never minified ones.
+`eng/steam-esm-bindings.test.mjs` renames every chunk of a real client and removes single names to
+check both properties. The checker derives the plan the same way and requires every lookup in the
+asset to match one group. `node eng\build-steam-esm-bindings.mjs <client>` prints a client's plan.
 
 ### Checking both Steam channels
 
@@ -1525,20 +1534,20 @@ one module in each.
 not a pass. Any failure on either channel is a defect for the task that found it, never an unrelated
 or pre-existing result.
 
-Checked so far (2026-12-24):
+Checked so far (2026-12-31):
 
-| Channel | Client version | sp.js contenthash      | Result                                                                                                |
-| ------- | -------------- | ---------------------- | ----------------------------------------------------------------------------------------------------- |
-| Stable  | 1797911173     | none (ESM)             | ESM entry `BTXo0Y_t`: all 57 binding groups validate against the installed client on 2026-12-24       |
-| Beta    | 1798075442     | none (ESM)             | ESM entry `1Pmc5vJJ`: all 57 binding groups validate against Valve's current UI package on 2026-12-24 |
-| Stable  | 1797451042     | none (ESM)             | ESM entry `U-QAYmgs`: all 49 binding groups validate against the installed client on 2026-12-18       |
-| Beta    | 1797451042     | none (ESM)             | same UI package as Stable on 2026-12-18 (Valve manifest `steamui_websrc_all` sha2 `87c18158…`)        |
-| Stable  | 1794424036     | `ecfb6699297d77d920fd` | all 55 fingerprints pass against the installed client on 2026-11-13                                   |
-| Beta    | 1794536281     | `ecfb6699297d77d920fd` | all 55 fingerprints pass against Valve's current UI package on 2026-11-13                             |
-| Stable  | 1792618285     | `3708f234683c51cc73a9` | passes; the build a tester's log showed on Stable from 2026-10-20                                     |
-| Beta    | 1793235415     | `7039b9918d21fc46ca79` | passes after the performance-tab fingerprint change below                                             |
-| Stable  | 1788652215     | `345243716f189df3b9cb` | superseded (2026-09-06): has no screensaver and two virtual-keyboard modules, so 4 fingerprints fail  |
-| Beta    | 1791686101     | `e7127fced03e54d45c6e` | superseded (2026-10-11); passes                                                                       |
+| Channel | Client version | sp.js contenthash      | Result                                                                                               |
+| ------- | -------------- | ---------------------- | ---------------------------------------------------------------------------------------------------- |
+| Stable  | 1797911173     | none (ESM)             | ESM entry `BTXo0Y_t`: all 57 binding groups validate against the installed client on 2026-12-24      |
+| Beta    | 1798075442     | none (ESM)             | ESM entry `1Pmc5vJJ`: all 57 binding groups are found in Valve's current UI package on 2026-12-31    |
+| Stable  | 1797451042     | none (ESM)             | ESM entry `U-QAYmgs`: all 49 binding groups validate against the installed client on 2026-12-18      |
+| Beta    | 1797451042     | none (ESM)             | same UI package as Stable on 2026-12-18 (Valve manifest `steamui_websrc_all` sha2 `87c18158…`)       |
+| Stable  | 1794424036     | `ecfb6699297d77d920fd` | all 55 fingerprints pass against the installed client on 2026-11-13                                  |
+| Beta    | 1794536281     | `ecfb6699297d77d920fd` | all 55 fingerprints pass against Valve's current UI package on 2026-11-13                            |
+| Stable  | 1792618285     | `3708f234683c51cc73a9` | passes; the build a tester's log showed on Stable from 2026-10-20                                    |
+| Beta    | 1793235415     | `7039b9918d21fc46ca79` | passes after the performance-tab fingerprint change below                                            |
+| Stable  | 1788652215     | `345243716f189df3b9cb` | superseded (2026-09-06): has no screensaver and two virtual-keyboard modules, so 4 fingerprints fail |
+| Beta    | 1791686101     | `e7127fced03e54d45c6e` | superseded (2026-10-11); passes                                                                      |
 
 The 2026-11-13 check downloaded Beta's `steamui_websrc_all` package from Valve's client-update CDN,
 verified its SHA-256 against the `steam_client_publicbeta_win64` manifest and extracted the UI files

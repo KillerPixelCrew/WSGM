@@ -44,7 +44,7 @@ try {
     npm run steam-assets:claims
     if ($LASTEXITCODE -ne 0) { throw "Steam UI emitted-asset checks failed" }
 
-    node --test eng/steam-fingerprints.test.mjs eng/steam-clients.test.mjs eng/steam-patch-health.test.mjs
+    node --test eng/steam-fingerprints.test.mjs eng/steam-clients.test.mjs eng/steam-esm-bindings.test.mjs eng/steam-patch-health.test.mjs
     if ($LASTEXITCODE -ne 0) { throw "Steam fingerprint, client and patch-health reader checks failed" }
 
     # The shipped fingerprints against the installed Steam client and the newest snapshot of the

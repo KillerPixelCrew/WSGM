@@ -93,7 +93,7 @@ public sealed class SteamUiSessionHostTests : IDisposable
         using var document = JsonDocument.Parse(configuration);
         var root = document.RootElement;
         Assert.Equal(SteamUiBridgeHost.SchemaVersion, root.GetProperty("version").GetInt32());
-        // The revision is the asset hash, followed on ESM clients by the hash of the binding plan set.
+        // The revision is the asset hash, followed on ESM clients by the hash of the binding deriver.
         Assert.StartsWith(asset.Sha256, root.GetProperty("assetHash").GetString(), StringComparison.Ordinal);
         Assert.Equal(SteamUiBridgeIdentity.Namespace, root.GetProperty("namespace").GetString());
         Assert.Equal(SteamUiBridgeIdentity.BindingName, root.GetProperty("binding").GetString());

@@ -3302,7 +3302,8 @@
       typeof document !== "undefined" &&
       Array.from(document.scripts ?? []).some(
         (script) =>
-          script.type === "module" && /\/library\.js\?contenthash=[\w-]+$/u.test(script.src),
+          script.type === "module" &&
+          /^https:\/\/steamloopback\.host\/[\w~./-]+\.js(?:\?|$)/u.test(script.src),
       )
     ) {
       const modules = Reflect.get(window, Symbol.for("SteamUiToolkit.esmBindings.v1"));

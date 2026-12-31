@@ -1,5 +1,16 @@
 # WSGM changelog
 
+## Unreleased
+
+- Steam updates no longer need a matching WSGM release. WSGM used to recognize only the Steam builds
+  it was released for, and every other build left Quick Access, Settings and the WSGM pages empty.
+  It now reads what it needs from the installed Steam client once after each update and keeps the
+  result.
+- If a Steam update removes something one WSGM feature relies on, only the features that use it drop
+  out, and the log names what is missing.
+- WSGM's Steam surfaces no longer stay missing for up to half a minute when Big Picture opens while
+  Steam is still starting.
+
 ## 3.3.4 (2026-12-24)
 
 - CPU sensors read through PawnIO again. Since 3.3.0 the sensor library loaded its own new kernel

@@ -176,7 +176,9 @@ const readModuleClient = (steamui, entries) => {
       scripts.set(filename, hash);
     }
   }
-  return chunks;
+  // Where the page loads each chunk from, which is how the bridge recognizes the ones it has loaded.
+  const urls = new Map([...scripts].map(([name, hash]) => [name, `/${name}?contenthash=${hash}`]));
+  return { chunks, urls };
 };
 
 /**
@@ -196,8 +198,8 @@ export const readClient = (root) => {
     )
     .filter(Boolean);
   if (entries.length > 0) {
-    const chunks = readModuleClient(steamui, entries);
-    return { format: "esm", chunks, entries, identity: readClientIdentity(root) };
+    const { chunks, urls } = readModuleClient(steamui, entries);
+    return { format: "esm", chunks, urls, entries, identity: readClientIdentity(root) };
   }
 
   const scripts = loadableScripts(steamui);

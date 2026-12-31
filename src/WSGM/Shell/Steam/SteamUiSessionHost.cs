@@ -95,6 +95,7 @@ internal sealed class SteamUiSessionHost : IAsyncDisposable
     ///     host only reads them, and a surface whose backend is null is not declared.
     /// </param>
     /// <param name="publicationAllowed">Whether the session currently admits background state reads.</param>
+    /// <param name="bindingPlans">Keeps what was found in the installed Steam's UI, or null to find it each time.</param>
     /// <remarks>
     ///     The throwable steps (the asset, the module set, the patch registry) run before anything is
     ///     subscribed, so a host that fails to build leaves no handler behind on the session's services.
@@ -103,13 +104,14 @@ internal sealed class SteamUiSessionHost : IAsyncDisposable
         ISteamUiTransport transport,
         Func<CancellationToken, Task<bool>> toggleQuickAccess,
         SteamUiBackends backends,
-        Func<bool>? publicationAllowed = null)
+        Func<bool>? publicationAllowed = null,
+        ISteamUiEsmPlanStore? bindingPlans = null)
     {
         ArgumentNullException.ThrowIfNull(backends);
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         ArgumentNullException.ThrowIfNull(toggleQuickAccess);
         // WSGM's composed asset, loaded first: it is the step most likely to throw.
-        var asset = SteamUiAssetCatalog.LoadNativeQamBootstrap();
+        var asset = SteamUiAssetCatalog.LoadNativeQamBootstrap(bindingPlans);
         _backends = backends;
         _publicationAllowed = publicationAllowed ?? (static () => true);
         _modules = new SteamUiModuleCatalog(

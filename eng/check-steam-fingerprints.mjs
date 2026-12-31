@@ -26,6 +26,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { derivePlan } from "./build-steam-esm-bindings.mjs";
 import {
   isKnownBuild,
   latestSnapshot,
@@ -38,7 +39,6 @@ import { readFingerprints } from "./steam-fingerprints.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const knownBuildsPath = join(root, "src/WSGM/Core/Steam/steam-client-builds.json");
-const esmBindingsPath = join(root, "src/WSGM/Core/SteamUiAssets/SteamEsmBindings.json");
 
 const installedSteam = () => {
   try {
@@ -106,61 +106,43 @@ const check = (clientRoot) => {
   const { modules, identity } = client;
   console.log(`== ${clientRoot}`);
   if (client.format === "esm") {
-    const { plans } = JSON.parse(readFileSync(esmBindingsPath, "utf8"));
-    const entry = client.entries.map(([name, hash]) => `/${name}?contenthash=${hash}`);
-    const plan =
-      entry.length === 1 ? plans.find((candidate) => candidate.entry === entry[0]) : null;
-    // The recorded client identity labels a plan; the entry, chunks and groups are what must match.
-    const comparable = ({ entry: planEntry, chunks, groups }) =>
-      JSON.stringify({ entry: planEntry, chunks, groups });
     let failures = 1;
-    if (plan) {
-      try {
-        const indexed = JSON.parse(
-          execFileSync(
-            process.execPath,
-            [join(root, "eng/build-steam-esm-bindings.mjs"), clientRoot, "-"],
-            { encoding: "utf8" },
-          ),
-        );
-        if (comparable(indexed) !== comparable(plan)) {
-          throw new Error("The source-derived binding plan has changed.");
-        }
-        failures = 0;
-        console.log(
-          `ESM: validated ${plan.groups.length} binding groups across ${plan.chunks.length} hashed chunks.`,
-        );
-        // Every lookup the asset makes must find exactly one group, matched as the runtime's ESM
-        // resolver matches: a group with exactly these tokens wins, otherwise any group holding them.
-        // A plan that validates against itself can still leave a lookup with nothing behind it.
-        for (const { tokens, locations } of ordered) {
-          const skipped = EsmSkipped.get(JSON.stringify(tokens));
-          if (skipped) {
-            console.log(`skipped   ${JSON.stringify(tokens)} (ESM plan): ${skipped}`);
-            continue;
-          }
-          const holds = (group) => tokens.every((token) => group.tokens.includes(token));
-          const exact = plan.groups.filter(
-            (group) => group.tokens.length === tokens.length && holds(group),
-          );
-          const matched = exact.length ? exact : plan.groups.filter(holds);
-          if (matched.length === 1) continue;
-          failures++;
-          console.log(
-            `${(matched.length ? "AMBIGUOUS" : "MISSING").padEnd(9)} ${JSON.stringify(tokens)} (ESM plan)`,
-          );
-          for (const location of locations) console.log(`          ${location}`);
-        }
-        console.log(
-          `${fingerprints.size} fingerprints against the ESM plan: ${failures ? `${failures} have no unique binding group` : "every one has exactly one binding group"}.`,
-        );
-      } catch (error) {
-        console.log(`FAIL ESM: ${error.message}`);
-      }
-    } else {
+    try {
+      // The plan WSGM derives from this client on the user's device, by the same script.
+      const plan = derivePlan(client);
+      failures = plan.missing.length;
       console.log(
-        `UNSUPPORTED ESM entry (${entry.join(", ")}); no matching binding plan. Audit the build, then add it with node eng/build-steam-esm-bindings.mjs <client> src/WSGM/Core/SteamUiAssets/SteamEsmBindings.json.`,
+        `ESM ${plan.entry}: derived ${plan.groups.length} binding groups from ${plan.chunks.length} chunks.`,
       );
+      for (const { section, error } of plan.missing) {
+        console.log(`MISSING   section ${section}: ${error}`);
+      }
+      // Every lookup the asset makes must find exactly one group, matched as the runtime's ESM
+      // resolver matches: a group with exactly these tokens wins, otherwise any group holding them.
+      // An optional binding the deriver did not find leaves its lookup with nothing behind it.
+      for (const { tokens, locations } of ordered) {
+        const skipped = EsmSkipped.get(JSON.stringify(tokens));
+        if (skipped) {
+          console.log(`skipped   ${JSON.stringify(tokens)} (ESM plan): ${skipped}`);
+          continue;
+        }
+        const holds = (group) => tokens.every((token) => group.tokens.includes(token));
+        const exact = plan.groups.filter(
+          (group) => group.tokens.length === tokens.length && holds(group),
+        );
+        const matched = exact.length ? exact : plan.groups.filter(holds);
+        if (matched.length === 1) continue;
+        failures++;
+        console.log(
+          `${(matched.length ? "AMBIGUOUS" : "MISSING").padEnd(9)} ${JSON.stringify(tokens)} (ESM plan)`,
+        );
+        for (const location of locations) console.log(`          ${location}`);
+      }
+      console.log(
+        `${fingerprints.size} fingerprints against the ESM plan: ${failures ? `${failures} have no unique binding group` : "every one has exactly one binding group"}.`,
+      );
+    } catch (error) {
+      console.log(`FAIL ESM: ${error.message}`);
     }
     if (
       !failures &&

@@ -1037,7 +1037,8 @@ internal sealed class SteamUiServices
         try
         {
             Host = new SteamUiSessionHost(steamUiTransport, toggleOverlay, backends,
-                () => !HasHold(SteamUiHold.DisplaySleep) && Readiness.IsReady);
+                () => !HasHold(SteamUiHold.DisplaySleep) && Readiness.IsReady,
+                new SteamUiBindingCache(SteamUiBindingCache.DefaultPath(_state.Store.Context)));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
