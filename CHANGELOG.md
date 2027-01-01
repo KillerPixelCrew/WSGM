@@ -8,6 +8,9 @@
   result.
 - If a Steam update removes something one WSGM feature relies on, only the features that use it drop
   out, and the log names what is missing.
+- ONEXPLAYER 3: always-on bypass charging now stops charging. WSGM wrote a value that did not.
+- ZOTAC Gaming Zone: the rear paddles are no longer swapped (M1 is the right one), the controller is
+  switched to its gamepad mode at start, and lighting changes are saved reliably.
 - WSGM's Steam surfaces no longer stay missing for up to half a minute when Big Picture opens while
   Steam is still starting.
 
