@@ -11,6 +11,11 @@
 - ONEXPLAYER 3: always-on bypass charging now stops charging. WSGM wrote a value that did not.
 - ZOTAC Gaming Zone: the rear paddles are no longer swapped (M1 is the right one), the controller is
   switched to its gamepad mode at start, and lighting changes are saved reliably.
+- ONEXPLAYER Apex: the charge limit and bypass charging now take effect, and full fan speed is no
+  longer capped at about 72 percent.
+- ONEXPLAYER X2 Mini Pro: charge limit and bypass charging are available.
+- GPD WIN 4 (6800U): switching the fan back to automatic no longer leaves it at its last manual
+  speed.
 - WSGM's Steam surfaces no longer stay missing for up to half a minute when Big Picture opens while
   Steam is still starting.
 
